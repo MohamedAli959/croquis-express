@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Visa Alerte</title><meta name="robots" content="noindex">
+<link rel="manifest" href="/visa/manifest.webmanifest"><link rel="apple-touch-icon" href="/visa/icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Visa Alerte">
+<meta name="theme-color" content="#F3F6F4" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#101A17" media="(prefers-color-scheme: dark)">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F3F6F4,#101A17);--card:light-dark(#fff,#19262200);--ink:light-dark(#14241F,#E9F1ED);--soft:light-dark(#566861,#9DB0A8);--line:light-dark(#D6DFDA,#2C3D37);--go:light-dark(#0B6B4F,#5FD3A9);--onGo:light-dark(#fff,#08211A);--warn:light-dark(#8F3B12,#FFB38A)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif}
+main{max-width:520px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 18px calc(32px + env(safe-area-inset-bottom))}
+h1{font-size:20px;margin:0 0 20px}h2{font-size:17px;margin:32px 0 4px}h3{font-size:14px;color:var(--soft);font-weight:600;margin:20px 0 0}
+p{margin:6px 0}.soft{color:var(--soft);font-size:14px}
+#hero{border-radius:16px;padding:22px 20px;border:1px solid var(--line);background:var(--card)}
+#hero strong{display:block;font-size:26px;line-height:1.15;letter-spacing:-.01em;text-wrap:balance}
+#hero.open{background:var(--go);border-color:var(--go);color:var(--onGo)}#hero.open .soft{color:inherit}
+#hero ul{margin:10px 0;padding-left:18px}
+button,.btn{display:block;width:100%;min-height:50px;padding:13px 16px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;font-weight:600;text-align:center;text-decoration:none;cursor:pointer;margin-top:12px}
+.main{background:var(--go);border-color:var(--go);color:var(--onGo)}#hero.open .btn{background:var(--onGo);color:var(--go);border:0}
+button:disabled{opacity:.55}:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.warn{border-left:3px solid var(--warn);padding:4px 0 4px 12px;margin:16px 0}
+label.row{display:flex;gap:12px;align-items:center;min-height:56px;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.row input{width:22px;height:22px;flex:none;accent-color:var(--go);margin:0}.row span{flex:1}.row small{display:block;color:var(--soft)}.row small.yes{color:var(--go);font-weight:600}
+ol{padding-left:20px;margin:8px 0}a{color:var(--go)}
+</style></head><body><main>
+<h1>Visa Alerte</h1>
+<section id="hero" aria-live="polite"><strong id="title">Chargement…</strong><div id="detail"></div><p class="soft" id="when"></p><a class="btn" id="tls" target="_blank" rel="noopener" hidden>Ouvrir TLScontact</a></section>
+<div class="warn" id="warn" hidden></div>
+<section id="install" hidden><h2>Installe d’abord l’appli</h2><p>Sur iPhone, les alertes ne marchent que depuis l’écran d’accueil :</p><ol><li>Ouvre cette page dans Safari et touche <b>Partager</b></li><li>Choisis <b>Sur l’écran d’accueil</b></li><li>Ouvre <b>Visa Alerte</b> depuis la nouvelle icône</li></ol></section>
+<section id="alerts" hidden><button class="main" id="on">Activer les alertes</button><button id="test" hidden>Envoyer une alerte de test</button><button id="off" hidden>Désactiver les alertes</button></section>
+<p id="msg" role="status"></p>
+<h2>Rendez-vous que je cherche</h2><p class="soft">PRIMO : première demande de visa Schengen, ou dernier visa expiré depuis plus de 3 ans.</p>
+<div id="list"></div>
+<p class="soft" style="margin-top:28px">Relevés publiés par <a href="https://rendez-vous-visa.com/" target="_blank" rel="noopener">Rendez-vous Visa</a>, service indépendant de TLScontact. Un créneau peut partir en quelques instants : seul TLScontact fait foi.</p>
+</main><script>
+const $=id=>document.getElementById(id), COUNTRY={france:"France",germany:"Allemagne"}, TLS={france:"https://visas-fr.tlscontact.com/",germany:"https://visas-de.tlscontact.com/"};
+const STATUS={available:"Rendez-vous disponible",no_slot:"Aucun rendez-vous"};
+const hour=t=>new Date(t).toLocaleTimeString("fr-FR",{timeZone:"Africa/Tunis",hour:"2-digit",minute:"2-digit"});
+const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
+let data=null,reg=null,sub=null,chosen;
+try{chosen=new Set(JSON.parse(localStorage.visaCats))}catch{chosen=new Set(["france_tunis_tourism_primo","france_sfax_tourism_primo"])}
+const can="serviceWorker"in navigator&&"PushManager"in window&&"Notification"in window;
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const installed=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+
+async function api(body){
+  const r=await fetch("/api/visa",body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Le serveur ne répond pas.");return d}
+
+function render(){
+  $("install").hidden=!(ios&&!installed);$("alerts").hidden=!can||(ios&&!installed);
+  $("on").hidden=!!sub;$("test").hidden=$("off").hidden=!sub;
+  if(!data)return;
+  const mine=data.cats.filter(c=>chosen.has(c.id)),open=mine.filter(c=>c.status==="available"),known=mine.filter(c=>STATUS[c.status]);
+  $("hero").className=open.length?"open":"";
+  $("title").textContent=open.length?"Rendez\u2011vous disponible !":!mine.length?"Choisis un rendez-vous ci-dessous":known.length?"Aucun rendez\u2011vous pour l’instant":"État inconnu pour l’instant";
+  const ul=el("ul");(open.length?open:mine).slice(0,6).forEach(c=>ul.append(el("li",`${COUNTRY[c.country]||c.country}, ${c.center} : ${c.label}`)));
+  $("detail").replaceChildren(ul);
+  const last=Math.max(0,...mine.map(c=>Date.parse(c.checkedAt)||0));
+  $("when").textContent=last?`Dernier relevé à ${hour(last)} (heure de Tunis)`:"";
+  $("tls").hidden=!open.length;if(open.length)$("tls").href=TLS[open[0].country]||open[0].page;
+  const w=data.down||data.error?"La source des relevés ne répond pas. Vérifie directement sur TLScontact.":!data.auto?"La vérification automatique ne tourne pas : tu ne recevras pas d’alerte quand l’appli est fermée.":!can&&!ios?"Ce navigateur ne gère pas les notifications. Ouvre cette page dans Chrome.":"";
+  $("warn").hidden=!w;$("warn").textContent=w;
+  // La liste n'est reconstruite que si elle change, pour ne pas perdre le doigt ou le focus.
+  const key=JSON.stringify(data.cats.map(c=>[c.id,c.status]));if($("list").dataset.key===key)return;$("list").dataset.key=key;
+  const groups=new Map();data.cats.forEach(c=>{const g=`${COUNTRY[c.country]||c.country}, ${c.center}`;groups.has(g)||groups.set(g,[]);groups.get(g).push(c)});
+  $("list").replaceChildren(...[...groups].flatMap(([g,cs])=>[el("h3",g),...cs.map(c=>{
+    const row=el("label","","row"),box=el("input"),t=el("span",c.label);box.type="checkbox";box.checked=chosen.has(c.id);
+    t.append(el("small",STATUS[c.status]||"État inconnu",c.status==="available"?"yes":""));
+    box.onchange=()=>choose(c.id,box);row.append(box,t);return row})]));
+}
+async function choose(id,box){
+  const next=new Set(chosen);box.checked?next.add(id):next.delete(id);
+  try{
+    if(sub&&!next.size)throw new Error("Garde au moins un rendez-vous, ou désactive les alertes.");
+    if(sub)await api({action:"subscribe",sub,cats:[...next]});
+    chosen=next;localStorage.visaCats=JSON.stringify([...next]);$("msg").textContent="";
+  }catch(e){box.checked=!box.checked;$("msg").textContent=e.message;$("msg").scrollIntoView({block:"center"})}
+  render()}
+async function load(){try{data=await api();if($("title").dataset.fail){$("msg").textContent="";delete $("title").dataset.fail}}catch(e){if(!data){$("title").textContent="Connexion impossible"}$("title").dataset.fail="1";$("msg").textContent="Connexion impossible, nouvel essai dans quelques secondes."}render()}
+async function busy(btn,fn){btn.disabled=true;$("msg").textContent="";try{await fn()}catch(e){$("msg").textContent=e.message}btn.disabled=false;render()}
+
+$("on").onclick=()=>busy($("on"),async()=>{
+  if(!data)throw new Error("Attends la fin du chargement.");
+  if(!chosen.size)throw new Error("Choisis d’abord un rendez-vous dans la liste.");
+  if(await Notification.requestPermission()!=="granted")throw new Error("Les notifications sont bloquées. Autorise-les dans les réglages du téléphone.");
+  if(!reg?.active)reg=await ready();
+  const s=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:data.vapid});
+  await api({action:"subscribe",sub:s.toJSON(),cats:[...chosen]});sub=s.toJSON();
+  await api({action:"test",sub});$("msg").textContent="Alertes activées. Tu viens de recevoir une notification de test."});
+$("test").onclick=()=>busy($("test"),async()=>{await api({action:"test",sub});$("msg").textContent="Test envoyé."});
+$("off").onclick=()=>busy($("off"),async()=>{await api({action:"unsubscribe",sub});await(await reg.pushManager.getSubscription())?.unsubscribe();sub=null;$("msg").textContent="Alertes désactivées."});
+
+async function ready(){
+  const r=await navigator.serviceWorker.register("/visa/sw.js",{scope:"/visa/"});
+  const w=r.installing||r.waiting;
+  if(!r.active&&w)await new Promise(ok=>w.addEventListener("statechange",()=>w.state==="activated"&&ok()));
+  return r}
+(async()=>{
+  await load();setInterval(()=>document.hidden||load(),15000);document.addEventListener("visibilitychange",()=>document.hidden||load());
+  if(!can)return;
+  try{reg=await ready();const s=await reg.pushManager.getSubscription();
+    // Réenregistre l'appareil à chaque ouverture, au cas où le serveur l'aurait oublié.
+    if(s&&Notification.permission==="granted"&&data&&chosen.size){await api({action:"subscribe",sub:s.toJSON(),cats:[...chosen]});sub=s.toJSON()}}
+  catch(e){$("msg").textContent=e.message}
+  render()})();
+</script></body></html>

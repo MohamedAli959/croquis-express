@@ -1,0 +1,10 @@
+{
+  "id": "/visa/", "name": "Visa Alerte", "short_name": "Visa Alerte",
+  "description": "Alerte dès qu'un rendez-vous de visa s'ouvre", "lang": "fr",
+  "start_url": "/visa/", "scope": "/visa/", "display": "standalone",
+  "background_color": "#F3F6F4", "theme_color": "#F3F6F4",
+  "icons": [
+    { "src": "/visa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/visa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
