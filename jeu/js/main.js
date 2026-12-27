@@ -142,7 +142,7 @@ function people(dt) {
 const VILLAIN = { alive: true, air: false, slide: 0, stun: 0, vy: 0, lane: 1, x: 0, tx: 0, mul: 1, shield: 0, turbo: 0, y: ROOF, ground: ROOF, lives: 3, c: 0 }; let pointed = false;
 function villain(dt) {
   const s = game.focus.s + 9, l = game.focus.lane === 1 ? 2 : 1, x = LANES[l], y = Math.max(0, game.heightAt(l, s)); if (mode !== 'count') { if (pointed) { pointed = false; fx.burst(x, y, -s, 12); for (let i = 0; i < 10; i++) fx.bank(x + rnd(-0.4, 0.4), y + rnd(0.2, 1.8), -s); } return; }
-  boss.root.visible = true; boss.root.position.set(x, y, -s); boss.root.rotation.y = Math.PI + (x - game.focus.x) * 0.1; if (!pointed && count < 1.9) { pointed = true; boss.point(); } boss.update(VILLAIN, dt, 0, { menu: true });
+  boss.root.visible = true; boss.root.position.set(x, y, -s); boss.root.rotation.y = Math.PI - Math.atan2(x - game.focus.x, 9) - 0.12; if (!pointed && count < 1.9) { pointed = true; boss.point(); } boss.update(VILLAIN, dt, 0, { menu: true });
 }
 /* ---------- Camera ---------- */
 const P = new THREE.Vector3(), L = new THREE.Vector3();
