@@ -7,11 +7,11 @@ class Cloud {
     this.n = n; this.i = 0; this.live = 0; this.p = Array.from({ length: n }, () => ({ life: 0 })); const g = (this.g = new THREE.BufferGeometry());
     this.pos = new Float32Array(n * 3); this.dat = new Float32Array(n * 3); this.col = new Float32Array(n * 3);
     for (const [k, a] of [['position', this.pos], ['dat', this.dat], ['col', this.col]]) g.setAttribute(k, new THREE.BufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage));
-    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { h: { value: 800 } },
+    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { h: { value: 800 }, lum: { value: 1 } },
       vertexShader: 'attribute vec3 dat,col;uniform float h;varying vec3 c;varying float a,s;void main(){c=col;a=dat.y;s=dat.z;vec4 m=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(h*.55,dat.x*h/max(.1,-m.z));}',
       fragmentShader: glow ? 'varying vec3 c;varying float a,s;void main(){float f=pow(max(0.,1.-length(gl_PointCoord-.5)*2.),2.);gl_FragColor=vec4(c*f*a,1.);}'
-        : `varying vec3 c;varying float a,s;float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-          void main(){vec2 u=gl_PointCoord-.5;float t=n(u*5.+s)*.6+n(u*11.+s*2.)*.4,d=length(u)*2.+(t-.5)*.7;float k=smoothstep(1.,.15,d);if(k<.01)discard;gl_FragColor=vec4(c*(.78+.35*t+.25*(-u.y+u.x*.6)),a*k);}` });
+        : `uniform float lum;varying vec3 c;varying float a,s;float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+          void main(){vec2 u=gl_PointCoord-.5;float t=n(u*5.+s)*.6+n(u*11.+s*2.)*.4,d=length(u)*2.+(t-.5)*.7;float k=smoothstep(1.,.15,d);if(k<.01)discard;gl_FragColor=vec4(lum*c*(.78+.35*t+.25*(-u.y+u.x*.6)),a*k);}` });
     const o = (this.o = new THREE.Points(g, this.m)); o.frustumCulled = false; o.renderOrder = glow ? 6 : 5; scene.add(o);
   }
   add(x, y, z, vx, vy, vz, size, grow, life, c, alpha = 1, grav = 0, drag = 0, floor = -9) { const i = (this.i = (this.i + 1) % this.n); Object.assign(this.p[i], { x, y, z, vx, vy, vz, size, grow, life, max: life, alpha, grav, drag, floor }); this.col.set(c, i * 3); this.dat[i * 3 + 2] = rnd(50); }
@@ -36,6 +36,6 @@ export class Fx {
   spark(x, y, z, n = 10, c = [3, 1.7, 0.6]) { for (let i = 0; i < n; i++) this.glow.add(x, y, z, rnd(-5, 5), rnd(0, 6), rnd(-5, 5), rnd(0.07, 0.17), 0, rnd(0.2, 0.55), c, 1, 17, 0.5, y - 1.2); }
   burst(x, y, z, n = 14) { for (let i = 0; i < n; i++) { const a = rnd(6.28), v = rnd(2, 7); this.smoke.add(x, y + 0.3, z, Math.cos(a) * v, rnd(0.5, 3), Math.sin(a) * v, rnd(0.6, 1.2), 2.6, rnd(0.6, 1.3), [0.6, 0.55, 0.48], 0.5, 0, 2.5); } }
   flash(x, y, z) { this.glow.add(x, y, z, 0, 0, 0, 6, 26, 0.22, [5, 5, 5], 1); this.burst(x, y, z, 8); this.spark(x, y, z, 14, [4, 4, 4]); }
-  bank(x, y, z) { const c = rnd(0.72, 0.9); this.smoke.add(x, y, z, rnd(-0.7, 0.7), rnd(0.2, 0.9), rnd(-0.5, 0.5), rnd(2.4, 3.8), 1.2, rnd(1.6, 2.6), [c, c, c * 1.02], 0.85, 0, 0.6); }
+  bank(x, y, z) { const c = rnd(0.72, 0.9); this.smoke.add(x, y, z, rnd(-0.7, 0.7), rnd(0.2, 0.9), rnd(-0.5, 0.5), rnd(2, 3.4), 1.2, rnd(1.6, 2.6), [c, c, c * 1.02], 0.34, 0, 0.6); }
   update(dt) { this.shake *= Math.exp(-7 * dt); this.smoke.update(dt); this.glow.update(dt); this.arcs.flush(); }
 }

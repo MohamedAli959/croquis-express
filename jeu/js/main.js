@@ -1,47 +1,71 @@
 // Puts everything together: loading, drawing the race, camera, controls, sound cues, rooms.
 import * as THREE from 'three';
 import { loadGLB, Stamp } from './assets.js';
-import { createWorld } from './world.js';
+import * as World from './world.js';
 import { loadPeople, Person } from './people.js';
 import { Fx } from './fx.js';
-import { Game, LANES, ROOF, LIVES, speedAt } from './game.js';
+import { Game, LANES, ROOF, WIRE, CITIES, cityAt } from './game.js';
 import { Room } from './net.js';
 import { createUI, COLORS } from './ui.js';
+import { readDefi } from './progress.js';
 import { NAME, t } from './text.js';
 import * as A from './audio.js';
 
 const params = new URLSearchParams(location.search), view = document.getElementById('view'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
 const ui = createUI({
-  onSolo: () => { A.initAudio(); solo(); }, onCreate: (n) => { A.initAudio(); room.create(n); }, onJoin: (n, c) => { A.initAudio(); room.join(n, c); }, onLeave: () => { room.leave(); clearHash(); },
+  onSolo: () => { A.initAudio(); solo(); }, onDaily: ({ seed }) => { A.initAudio(); solo({ kind: 'daily', seed }); }, onDefi: ({ seed, m, name }) => { A.initAudio(); clearHash(); solo({ kind: 'defi', seed, rival: { name, m } }); }, onChallenge: challenge,
+  onDress: (d, o) => dressUp(d, o), onWardrobe: (v) => { wardrobe = v; }, onMission: () => {}, onSound: (n, k) => (n === 'combo' ? A.playCombo(k) : A.play(n)), onCreate: (n) => { A.initAudio(); room.create(n, ui.dress); }, onJoin: (n, c) => { A.initAudio(); room.join(n, c, ui.dress); }, onLeave: () => { room.leave(); clearHash(); },
   onConfig: (c) => room.config(c), onStart: (c) => { A.initAudio(); room.config(c); room.start(); }, onItem: () => act('use'), onTrap: (type, lane) => game.sabotage(type, lane),
-  onPause: () => pause(true), onResume: () => pause(false), onQuit: quit, onRematch: () => (room.net ? room.rematch() : solo()), onMute: (m) => A.setMuted(m), onInvite: invite,
+  onPause: () => pause(true), onResume: () => pause(false), onQuit: quit, onRematch: () => (room.net ? room.rematch() : solo(last.kind === 'solo' ? {} : last)), onMute: (m) => A.setMuted(m), onInvite: invite,
 }); A.setMuted(ui.muted);
 
 /* ---------- Rendering ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1200); scene.add(camera);
-const steps = [['high', 2], ['mid', 1.75], ['mid', 1.4], ['low', 1.25], ['low', 1], ['low', 0.8]]; let level = clamp(+(params.get('q') ?? 1), 0, 5), world = null;
+const steps = [['high', 2], ['mid', 1.75], ['mid', 1.4], ['low', 1.25], ['low', 1], ['low', 0.8]]; let wardrobe = false, level = clamp(+(params.get('q') ?? 1), 0, 5), world = null;
 const portrait = () => camera.aspect < 0.85;
 function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, steps[level][1])); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.clearViewOffset(); if (game?.me.role === 'saboteur' && mode !== 'menu') { const w = innerWidth, h = innerHeight; camera.setViewOffset(w, h, portrait() ? 0 : w * -0.02, portrait() ? h * 0.27 : 0, w, h); } camera.updateProjectionMatrix(); } // the saboteur's panel covers the bottom
 var game, mode;
 addEventListener('resize', resize); resize();
 
 /* ---------- Loading ---------- */
-const urls = ['track', 'trains', 'trains_far', 'cars', 'props', 'world'].map((n) => `assets/${n}.glb`); let done = 0; const tickLoad = () => ui.load((done += 1) / (urls.length + 3) * 0.98);
-let fx, wagons, wagonsFar, cars, wheels, props, men, boss, shieldMesh;
+const urls = ['trams', 'trams_far', 'cars', 'props'].map((n) => `assets/${n}.glb`); let done = 0; const tickLoad = () => ui.load((done += 1) / (urls.length + 3) * 0.98);
+const start = +params.get('seed') || (Math.random() * 2 ** 31) | 0; // seed of the first course: only its town is loaded before the menu
+let fx, wagons, wagonsFar, glows = [], front = {}, beams, cable, banner = [], cars, wheels, props, men, boss, shieldMesh;
 async function load() {
   const files = {}; await Promise.all([...urls.map((u) => loadGLB(u).then((g) => { files[u.slice(7, -4)] = g.scene; tickLoad(); })), loadPeople(loadGLB).then(tickLoad)]);
-  world = await createWorld({ scene, renderer, loadGLB, quality: steps[level][0] }); tickLoad(); fx = new Fx(scene);
-  const skins = {}; files.trains.traverse((o) => o.isMesh && (skins[o.material.name] = o.material)); files.trains_far.traverse((o) => o.isMesh && (o.material = skins[o.material.name] || o.material)); // same paint, fewer triangles
+  world = await World.createWorld({ scene, renderer, loadGLB, quality: steps[level][0], city: cityAt(0, start).kind }); tickLoad(); const worldOwn = new Set(); scene.traverse((o) => o.isMesh && worldOwn.add(o.material)); fx = new Fx(scene);
+  const skins = {}; files.trams.traverse((o) => o.isMesh && (skins[o.material.name] = o.material)); files.trams_far.traverse((o) => o.isMesh && (o.material = skins[o.material.name] || o.material)); // same paint, fewer triangles
   const stamps = (root, max, opt) => Object.fromEntries(root.children.map((n) => [n.name, new Stamp(scene, n, typeof max === 'function' ? max(n.name) : max, opt)]));
-  wagons = stamps(files.trains, 12); wagonsFar = stamps(files.trains_far, 30, { cast: false });
+  wagons = stamps(files.trams, 12); wagonsFar = stamps(files.trams_far, 30, { cast: false });
   props = stamps(files.props, (n) => (n === 'coin' ? 110 : 24)); props.coin.parts.forEach(([m]) => (m.castShadow = false));
-  cars = {}; wheels = {}; for (const n of files.cars.children) { const isWheel = (o) => { for (let p = o; p && p !== n; p = p.parent) if (/^wheel/.test(p.name)) return true; return false; }; cars[n.name] = new Stamp(scene, n, 16, { skip: isWheel }); n.updateWorldMatrix(true, true); const w = []; n.traverse((o) => /^wheel/.test(o.name) && !/^wheel/.test(o.parent.name) && w.push(o)); const hub = w.map((o) => o.userData.hub ? new THREE.Vector3(...o.userData.hub) : new THREE.Vector3().setFromMatrixPosition(o.matrixWorld)); wheels[n.name] = w.map((o, i) => { const keep = o.matrixWorld.clone(); const s = new Stamp(scene, o, 16); const back = new THREE.Matrix4().makeTranslation(hub[i].clone().negate()); s.parts.forEach((p) => p[1].premultiply(back)); return { s, hub: hub[i], r: hub[i].y, keep }; }); }
-  men = COLORS.map((_, c) => { const p = new Person(c); p.root.visible = false; scene.add(p.root); return p; }); boss = new Person('saboteur'); boss.root.visible = false; scene.add(boss.root);
+  cars = {}; wheels = {}; for (const n of files.cars.children) front[n.name] = n.userData.front; for (const n of files.cars.children) { const isWheel = (o) => { for (let p = o; p && p !== n; p = p.parent) if (/^wheel/.test(p.name)) return true; return false; }; cars[n.name] = new Stamp(scene, n, 16, { skip: isWheel, cast: n.name !== 'beam_light' }); n.updateWorldMatrix(true, true); const w = []; n.traverse((o) => /^wheel/.test(o.name) && !/^wheel/.test(o.parent.name) && w.push(o)); const hub = w.map((o) => o.userData.hub ? new THREE.Vector3(...o.userData.hub) : new THREE.Vector3().setFromMatrixPosition(o.matrixWorld)); wheels[n.name] = w.map((o, i) => { const keep = o.matrixWorld.clone(); const s = new Stamp(scene, o, 16); const back = new THREE.Matrix4().makeTranslation(hub[i].clone().negate()); s.parts.forEach((p) => p[1].premultiply(back)); return { s, hub: hub[i], r: hub[i].y, keep }; }); }
+  for (const f of [files.trams, files.cars, files.props]) f.traverse((o) => { if (o.isMesh && /glow|^props_/.test(o.material.name) && !glows.includes(o.material)) glows.push(o.material); if (o.isMesh && o.material.name === 'beam_light') { beams = o.material; beams.transparent = true; beams.depthWrite = false; beams.blending = THREE.AdditiveBlending; o.castShadow = false; } });
+  { const m = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 1).translate(0, 0, -0.5), new THREE.MeshStandardMaterial({ color: '#ffc21a', emissive: '#ffae00', emissiveIntensity: 0.9 })); cable = new Stamp(scene, m, 6, { cast: false }); }
+  men = []; for (let p = 0; p < 6; p++) man(p, p); boss = new Person('saboteur'); boss.root.visible = false; scene.add(boss.root);
   shieldMesh = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(1.15, 32, 20), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { a: { value: 1 } }, vertexShader: 'varying float f;void main(){vec4 p=modelViewMatrix*vec4(position,1.);f=1.-abs(dot(normalize(normalMatrix*normal),normalize(-p.xyz)));gl_Position=projectionMatrix*p;}', fragmentShader: 'varying float f;uniform float a;void main(){gl_FragColor=vec4(.45,.8,1.,(pow(f,3.)*.75+.05)*a);}' })); m.visible = false; m.renderOrder = 4; scene.add(m); return m; });
+  const lit = new Set();
+  for (const set of [wagons, wagonsFar, props, cars]) for (const k in set) for (const [m] of set[k].parts) lit.add(m.material); for (const m of lit) if (m.isMeshStandardMaterial && !worldOwn.has(m) && m.name !== 'beam_light' && m.name !== 'oil') world.lampLit?.(m);
   tickLoad();
+}
+
+/* One figure per runner on screen, reused from race to race. */
+const troupe = [], litP = new Set();
+function man(p, c) { let q = troupe.find((x) => !x.busy && x.p === p); if (!q) { q = new Person(p, c); q.root.traverse((o) => { if (o.isMesh && !litP.has(o.material)) { litP.add(o.material); world.lampLit?.(o.material); } }); q.root.visible = false; scene.add(q.root); troupe.push(q); } q.setColor(c); return q; }
+function cast() { troupe.forEach((q) => { q.busy = false; q.root.visible = false; }); men = game.players.map((r) => { if (r.role === 'saboteur') return null; const q = man(r.p ?? r.c % 6, r.c); q.busy = true; return q; }); }
+/* Portraits for the menus. */
+function faces() {
+  const S = new THREE.Scene(), c = new THREE.PerspectiveCamera(15, 1, 0.1, 9), out = [], sun = new THREE.DirectionalLight('#fff', 2.6); S.environment = scene.environment; S.background = new THREE.Color('#9fc4dc'); sun.position.set(-2, 3, 4); S.add(sun);
+  renderer.setPixelRatio(1); renderer.setSize(144, 144, false); c.position.set(0.25, 1.62, 1.75); c.lookAt(0, 1.6, 0);
+  for (let p = 0; p < 6; p++) { const q = man(p, p), keep = q.root.parent; S.add(q.root); q.root.visible = true; q.root.position.set(0, 0, 0); q.root.rotation.y = Math.PI; q.update({ alive: true, y: 0, ground: 0 }, 0.05, 0, { menu: true, snap: true }); renderer.render(S, c); out.push(view.toDataURL('image/jpeg', 0.85)); q.root.visible = false; keep.add(q.root); }
+  resize(); ui.setFaces(out);
+}
+/* Banner over the tracks at a distance to beat. */
+function mark(s, text, color) {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 1024, 128); g.fillStyle = '#fff'; g.font = '700 78px "Bricolage Grotesque", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 512, 68, 980);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(12.4, 1.55), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide, toneMapped: false })); m.position.set(0, 10.6, -s); m.userData.s = s; scene.add(m); banner.push(m);
 }
 
 /* ---------- Game, events ---------- */
@@ -50,13 +74,20 @@ const mine = (r) => r === you(), z = (r) => -r.s;
 const on = {
   lane: (r) => mine(r) && A.play('lane', 0.7), jump: (r) => { fx.dust(r.x, r.y, z(r), 3, 0.2); mine(r) && A.play('jump'); }, slide: (r) => mine(r) && A.play('slide'), bump: (r) => mine(r) && A.play('hurt', 0.5),
   land: (r) => { fx.dust(r.x, r.y, z(r), 5); if (mine(r)) { A.play('land'); if (!calm) fx.shake = Math.max(fx.shake, 0.1); } },
-  coin: (c) => { A.play('coin', 0.6); fx.spark(c.x, c.y, -c.s, 3, [1.6, 1.1, 0.4]); }, crate: (r) => { fx.spark(r.x, r.y + 1, z(r), 10, [0.8, 2, 1.4]); mine(r) && A.play('crate'); },
-  use: ({ r, it, to }) => { if (mine(r) || it === 'jammer') A.play(it, mine(r) ? 1 : 0.6); if (to) ui.toast('feed.flash', { who: r, to }, mine(r) ? 'mine' : mine(to) ? 'bad' : ''); if (it === 'jammer') ui.toast('feed.jam', { who: r }, mine(r) ? 'mine' : ''); if (to) flying.push({ from: r, to, t: 0 }); },
+  coin: (c) => { A.play('coin', 0.6); fx.spark(c.x, c.y, -c.s, 3, [1.6, 1.1, 0.4]); ui.track('coin', you().combo); }, crate: (r) => { fx.spark(r.x, r.y + 1, z(r), 10, [0.8, 2, 1.4]); if (mine(r)) { A.play('crate'); ui.track('crate'); } },
+  use: ({ r, it, to, free }) => {
+    if (mine(r) && !free) ui.track('power'); if (mine(r) || mine(to || {}) || it === 'jammer') A.play(it, mine(r) ? 1 : 0.7); if (it === 'jammer') ui.toast('feed.jam', { who: r }, mine(r) ? 'mine' : ''); if (!to) return;
+    ui.toast('feed.' + it, { who: r, to }, mine(r) ? 'mine' : mine(to) ? 'bad' : ''); men[r.i]?.toss();
+    if (it === 'swap') { for (const q of [r, to]) { fx.spark(q.x, q.y + 1, z(q), 22, [0.6, 2.2, 2.4]); fx.glow.add(q.x, q.y + 1, z(q), 0, 0, 0, 3, 8, 0.3, [0.4, 1.6, 1.8], 1); } if (mine(r) || mine(to)) camS = you().s; } else flying.push({ from: r, to, it, t: -0.27 });
+  },
+  nouse: ({ r }) => mine(r) && ui.toast('feed.miss', { who: r }),
+  zip: ({ r }) => { fx.spark(r.x, WIRE, z(r), 10); if (mine(r)) { ui.track('cable'); navigator.vibrate?.(20); } }, zipend: () => {},
+  city: ({ r, n, kind }) => { if (r === game.focus) { ui.city(kind, n * 2000); A.play('gate'); phase = 'day'; } },
   flash: (r) => { fx.flash(r.x, r.y + 1.2, z(r) - 0.6); A.play('flash', onScreen(r), panOf(r.x)); },
-  hurt: ({ r, how, life }) => { fx.dust(r.x, r.y + 0.5, z(r), 8); if (mine(r)) { A.play('hurt'); if (!calm) fx.shake = Math.max(fx.shake, 0.45); navigator.vibrate?.(50); } else if (life) ui.toast('feed.hurt', { who: r, to: r, n: r.lives }); if (how === 'oil') A.play('slip', onScreen(r)); },
+  hurt: ({ r, how, life }) => { fx.dust(r.x, r.y + 0.5, z(r), 8); if (mine(r)) { A.play('hurt'); if (life) ui.hurt(); if (!calm) fx.shake = Math.max(fx.shake, 0.45); navigator.vibrate?.(50); } else if (life) ui.toast('feed.hurt', { who: r, to: r, n: r.lives }); if (how === 'oil') A.play('slip', onScreen(r)); },
   fall: (r) => { fx.burst(r.x, 0.3, z(r), 8); mine(r) && A.play('fall'); }, block: (r) => { fx.spark(r.x, r.y + 1, z(r), 20, [0.6, 1.6, 2.6]); mine(r) && A.play('block'); },
   carhit: ({ r, car }) => { A.play('carhit', onScreen(r)); A.play('brake', onScreen(r) * 0.8); r.hitDir = car ? car.dir : 1; fx.burst(r.x, r.y + 0.5, z(r), 10); if (mine(r) && !calm) fx.shake = 1; ui.toast('feed.carhit', { who: r }, mine(r) ? 'bad' : ''); },
-  near: ({ r }) => { if (mine(r)) { A.play('near', 1, 0.6); ui.flash('near'); } }, checkpoint: (r) => mine(r) && A.play('checkpoint'),
+  near: ({ r }) => { if (mine(r)) { A.play('near', 1, 0.6); ui.flash('near'); ui.track('near'); } }, checkpoint: (r) => mine(r) && A.play('checkpoint'),
   out: (r) => { if (r.how !== 'car') ui.toast(r.how === 'left' ? 'feed.left' : 'feed.out', { who: r }, mine(r) ? 'bad' : ''); if (mine(r)) { A.play('out'); ui.big('big.out', 'bad'); } },
   done: (r) => { ui.toast('feed.done', { who: r }, mine(r) ? 'mine' : ''); if (mine(r)) { A.play('win'); ui.big('big.arrived'); } },
   trap: (p) => { A.play(p.type === 'smoke' ? 'smoke' : 'trap', 0.8, panOf(LANES[p.lane])); }, takeover: () => ui.toast('feed.takeover', {}),
@@ -64,19 +95,26 @@ const on = {
   respawn: (r) => fx.dust(r.x, r.y, z(r), 4), end: (res) => finish(res),
 };
 game = new Game((e, d) => { if (mode === 'menu') return; on[e]?.(d); }); const flying = [];
-const room = new Room(game, { lobby: (s) => { if (mode === 'end' && s.phase === 'room' && !room.racing) toMenu(true); ui.lobby(s); }, start: () => begin(), left: (p) => ui.toast('feed.left', { who: p }), lost: () => { toMenu(true); }, slow: (v) => ui.net(v ? 'hud.slow' : null) });
+let towns = null; // in a lobby every town is fetched, so that any race can start at once
+const room = new Room(game, { lobby: (s) => { if (mode === 'end' && s.phase === 'room' && !room.racing) toMenu(true); if (s.phase === 'room' && !towns) towns = CITIES.reduce((q, k) => q.then(() => world.preload(k)).catch(() => 0), Promise.resolve()); ui.lobby(s); }, start: () => begin(), left: (p) => ui.toast('feed.left', { who: p }), lost: () => { toMenu(true); }, slow: (v) => ui.net(v ? 'hud.slow' : null) });
 
-function solo() { room.leave(); game.reset({ seed: (Math.random() * 2 ** 31) | 0, me: 0, host: true, mode: 'solo', roster: [{ name: '', c: 0, bot: false, local: true, role: 'runner' }] }); begin(); }
-function begin() { game.auto = false; mode = 'count'; count = 3.2; slow = 1; endT = 0; paused = false; flying.length = 0; lastPass.clear(); camS = game.focus.s - 3; camK = 0; resize(); ui.screen(game.me.role === 'saboteur' ? 'sab' : 'play'); A.music(false); view.focus?.({ preventScroll: true }); }
+let last = { kind: 'solo' }, phase = 'day'; const anySeed = () => (Math.random() * 2 ** 31) | 0, alone = (seed) => game.reset({ seed, me: 0, host: true, mode: 'solo', roster: [{ name: '', ...ui.dress, bot: false, local: true, role: 'runner' }] });
+async function solo({ kind = 'solo', seed, rival } = {}) { room.leave(); seed ??= mode === 'menu' ? game.seed : anySeed(); last = { kind, seed, rival }; const town = cityAt(0, seed).kind; if (kind !== 'solo' || mode !== 'menu') await Promise.race([world.preload(town).catch(() => 0), new Promise((k) => setTimeout(k, 4000))]); alone(seed); begin(); } // from the menu: the town already on screen
+function dressUp(d, { preview } = {}) { if (!preview) room.dress(d); if (mode !== 'menu') return; Object.assign(game.me, d); cast(); }
+function begin() { cast(); wardrobe = false; phase = 'day'; for (const b of banner.splice(0)) { scene.remove(b); b.material.map.dispose(); b.material.dispose(); b.geometry.dispose(); }
+  if (room.net) last = { kind: 'race' }; const best = ui.best; if (last.rival) mark(last.rival.m, `${last.rival.name} : ${last.rival.m} m`, '#ff5f45'); if (last.kind === 'solo' && best > 150) mark(best, t('mark.best', { m: best }), '#1b2045');
+  ui.begin({ kind: last.kind, role: game.me.role, seed: game.seed, rival: last.rival }); game.auto = false; mode = 'count'; count = 3.2; slow = 1; endT = 0; paused = false; flying.length = 0; lastPass.clear(); camS = game.focus.s - 3; camK = 0; resize(); A.music(false); view.focus?.({ preventScroll: true }); }
 function finish(res) {
-  mode = 'end'; endT = 0; slow = 0.45; A.setSpeed(0); A.music(false); A.play(res.won || (res.kind === 'solo' && res.score > ui.best) ? 'win' : 'lose', 0.9); const solo_ = res.kind === 'solo', best = ui.best, record = solo_ && res.score > best; if (record) ui.setBest(res.score);
-  ui.end({ ...res, multi: !!room.net, host: room.host, best, record }); setTimeout(() => mode === 'end' && ui.screen('end'), 1500);
+  mode = 'end'; endT = 0; slow = 0.45; A.setSpeed(0); A.setAmbience({ night: 0, zip: false }); A.music(false); A.play(res.won || (res.kind === 'solo' && Math.floor(game.me.s) > ui.best) ? 'win' : 'lose', 0.9);
+  ui.end({ ...res, multi: !!room.net, host: room.host }); setTimeout(() => mode === 'end' && ui.screen('end'), 1500);
 }
-function toMenu(lobby) { game.reset({ seed: 7 + ((Math.random() * 1e6) | 0), me: 0, host: true, mode: 'solo', roster: [{ name: '', c: 0, bot: false, local: true, role: 'runner' }] }); mode = 'menu'; pointed = false; resize(); paused = false; slow = 1; A.music(false); A.setSpeed(0); ui.net(null); if (lobby) ui.screen('lobby'); else ui.screen('menu'); }
+function toMenu(lobby) { alone(mode === 'load' ? start : anySeed()); cast(); mode = 'menu'; wardrobe = false; banner.forEach((b) => (b.visible = false)); A.setAmbience({ night: 0, zip: false }); pointed = false; resize(); paused = false; slow = 1; A.music(false); A.setSpeed(0); ui.net(null); if (lobby) ui.screen('lobby'); else ui.screen('menu'); }
 function quit() { room.leave(); clearHash(); toMenu(); }
 function pause(p) { if (mode !== 'play' && mode !== 'count') return; if (p) { if (!room.net) { paused = true; A.setSpeed(0); A.music(false); } ui.screen('pause', { multi: !!room.net }); } else { paused = false; if (mode === 'play') A.music(true, 0.4); ui.screen(game.me.role === 'saboteur' ? 'sab' : 'play'); } }
 const clearHash = () => location.hash && history.replaceState(null, '', location.pathname + location.search);
 async function invite() { const url = `${location.origin}${location.pathname}#${room.code}`, text = t('lobby.share', { game: NAME, code: room.code }); try { if (navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); ui.lobby({ note: 'lobby.copied' }); } } catch (e) { if (e.name !== 'AbortError') ui.lobby({ note: url }); } }
+
+async function challenge({ url, text }) { try { if (navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); ui.tell('defi.copied', 2500); } } catch (e) { if (e.name !== 'AbortError') ui.tell('defi.copied', 10); } }
 
 /* ---------- Controls ---------- */
 function act(a) { if (mode !== 'play' || paused || game.me.role !== 'runner') return; if (!game.playing) { if (a === 'left' || a === 'right') game.watch(a === 'left' ? -1 : 1); return; } const m = you(); if (a === 'left') game.move(m, -1); if (a === 'right') game.move(m, 1); if (a === 'up') game.jump(m); if (a === 'down') game.duck(m); if (a === 'use') game.use(m); }
@@ -90,27 +128,37 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && !ro
 
 /* ---------- Drawing the course ---------- */
 const O = new THREE.Object3D(), CAR = ['#8d1b1f', '#1d3557', '#d8dadc', '#24262a', '#7b8794', '#0f4c4a', '#b9b2a3', '#5b6b7b'].map((c) => new THREE.Color(c)), YELLOW = new THREE.Color('#e8a90c'), WHITE = new THREE.Color('#e9e9e6'), W = new THREE.Matrix4(), R = new THREE.Matrix4();
-const put = (stamp, x, y, s, ry = 0, rx = 0, rz = 0) => { if (!stamp) return; O.position.set(x, y, -s); O.rotation.set(rx, ry, rz); O.updateMatrix(); stamp.add(O.matrix); };
+const put = (stamp, x, y, s, ry = 0, rx = 0, rz = 0, color) => { if (!stamp) return; O.position.set(x, y, -s); O.rotation.set(rx, ry, rz); O.updateMatrix(); stamp.add(O.matrix, color); };
+const paints = {}; // one colour per tram: same track, same stretch of roofs
+function livery(w) { const k = cityAt(w.s, game.seed).kind, set = (paints[k] ||= (World.LIVERY?.[k] || ['#1f9c86', '#c8453a', '#7a4fb0', '#e58a2f', '#3f78b5']).map((c) => new THREE.Color(c))), q = game.course.sections.find((x) => w.s >= x.s - 1 && w.s < x.end), h = Math.floor((q ? q.s : 0) * 0.37 + game.seed % 97); return set[(h + w.lane * 2) % set.length]; }
 function draw(dt) {
   const t0 = game.t, from = camS - 26, to = camS + 185; for (const set of [wagons, wagonsFar, props, cars]) for (const k in set) set[k].begin(); for (const k in wheels) for (const w of wheels[k]) w.s.begin();
   for (const w of game.wagons) {
     if (w.s + w.len < from || w.s > to) continue; let y = 0, rx = 0, rz = 0, x = LANES[w.lane]; const trap = game.traps.find((p) => p.wagon === w.id);
     if (w.gone) { const k = clamp((t0 - (w.cut ?? t0 - 9)) * 1.5, 0, 1), e = k * k; if (k >= 1 && w.s < camS - 5) continue; y = -2.7 * e; rx = -0.05 * e; rz = 0.1 * e * (w.lane ? 1 : -1); } else if (trap && t0 < trap.arm) { x += Math.sin(t0 * 70) * 0.025; if (Math.random() < dt * 20) fx.spark(x + rnd(-1.2, 1.2), 0.9, -w.s, 3); }
-    put((w.s - camS > 48 && wagonsFar[w.type] ? wagonsFar : wagons)[variant(w)] || wagons[w.type], x, y, w.s, 0, rx, rz);
+    put((w.s - camS > 48 && wagonsFar[w.type] ? wagonsFar : wagons)[variant(w)] || wagons[w.type], x, y, w.s, 0, rx, rz, (w.col ||= livery(w)));
   }
   for (const o of game.obstacles) { if (o.gone || o.s < camS - 12 || o.s > to) continue; put(props[o.type], LANES[o.lane], o.y ?? ROOF, o.s, o.type === 'barrierarm' && o.lane === 2 ? 0 : 0); }
   for (const i of game.items) if (!i.dead && i.s > camS - 8 && i.s < to) put(props.crate, i.x, i.y - 0.4 + Math.sin(t0 * 3 + i.s) * 0.08, i.s, t0 * 1.4);
   for (const c of game.coins) if (!c.dead && c.s > camS - 1.5 && c.s < camS + 95) put(props.coin, c.x, c.y, c.s, t0 * 3.2 + c.s * 0.3);
-  for (let i = flying.length; i--; ) { const f = flying[i]; f.t += dt; const k = f.t / 0.45; if (k >= 1) { flying.splice(i, 1); continue; } put(props.flash, f.from.x + (f.to.x - f.from.x) * k, f.from.y + 1.4 + Math.sin(k * Math.PI) * 1.8, f.from.s + (f.to.s - f.from.s) * k, 0, t0 * 14); }
+  for (let i = flying.length; i--; ) { const f = flying[i]; f.t += dt; const k = f.t / 0.45; if (k < 0) continue; if (k >= 1) { flying.splice(i, 1); splat(f); continue; } put(props[f.it] || props.flash, f.from.x + (f.to.x - f.from.x) * k, f.from.y + 1.4 + Math.sin(k * Math.PI) * 1.8, f.from.s + (f.to.s - f.from.s) * k, 0, t0 * 14); }
+  cable.begin(); for (const k of game.cables) if (k.s + k.len > camS - 6 && k.s < camS + 120) { const s0 = Math.max(k.s, camS + 1), n = k.s + k.len - s0; if (n > 0) { O.scale.set(1, 1, n); put(cable, LANES[k.lane], WIRE + 0.6, s0); } O.scale.setScalar(1); if (game.focus.cable !== k.id) put(props.handle, LANES[k.lane], WIRE, k.s); } cable.end();
+  for (const r of game.racers) if (r.alive && r.zip > 0) { put(props.handle, r.x, WIRE, r.s); if (Math.random() < dt * 30) fx.spark(r.x, WIRE + 0.6, -r.s, 2); }
+  for (const b of banner) b.visible = b.userData.s > camS - 3 && b.userData.s < camS + 180;
   traffic(t0); trapsFx(t0, dt);
   for (const set of [wagons, wagonsFar, props, cars]) for (const k in set) set[k].end(); for (const k in wheels) for (const w of wheels[k]) w.s.end();
+}
+function splat({ to, it }) { // a power reaches its victim
+  if ((it === 'paint' || it === 'glue') && !(to[it] > 0)) return; // stopped by a shield
+  if (it === 'paint') { const c = [0.95, 0.25, 0.5]; for (let i = 0; i < 16; i++) fx.smoke.add(to.x, to.y + 1.2, -to.s, rnd(-3, 3), rnd(0, 3), rnd(-3, 3), rnd(0.15, 0.4), 0.6, rnd(0.4, 0.8), c, 0.9, 9, 0.5, to.y); if (mine(to)) ui.splash(Math.max(1, to.paint), '#ff4d8d'); }
+  if (it === 'glue') fx.dust(to.x, to.y, -to.s, 10, 0.3, [0.35, 0.75, 0.2]);
 }
 const variant = (w) => ((w.id * 7919) % 5 < 2 && wagons[w.type + '_b'] ? w.type + '_b' : w.type);
 function traffic(t0) {
   for (const c of game.crossings) {
     if (c.s > camS + 170 || c.s + c.len < camS - 15) continue; const close = c.s - camS < 70 && c.s + c.len > camS;
     for (const k of game.carsAt(c, t0)) {
-      const st = cars[k.kind]; if (!st) continue; O.position.set(k.x, 0, -k.s); O.rotation.set(0, k.dir > 0 ? 0 : Math.PI, 0); O.updateMatrix(); W.copy(O.matrix); st.add(W, k.kind === 'taxi' ? YELLOW : k.kind === 'van' || k.kind === 'truck' ? WHITE : CAR[(k.key * 31) % CAR.length]);
+      const st = cars[k.kind]; if (!st) continue; O.position.set(k.x, 0, -k.s); O.rotation.set(0, k.dir > 0 ? 0 : Math.PI, 0); O.updateMatrix(); W.copy(O.matrix); st.add(W, k.kind === 'taxi' ? YELLOW : k.kind === 'van' || k.kind === 'truck' ? WHITE : CAR[(k.key * 31) % CAR.length]); if (night > 0.15 && k.speed && cars.beam_light) { O.position.set(front[k.kind] || 2, 0, 0); O.rotation.set(0, 0, 0); O.updateMatrix(); cars.beam_light.add(R.multiplyMatrices(W, O.matrix)); }
       for (const w of wheels[k.kind]) { O.position.copy(w.hub); O.rotation.set(0, 0, -((k.x * k.dir) / Math.max(0.25, w.r)) % 6.283); O.updateMatrix(); w.s.add(R.multiplyMatrices(W, O.matrix)); }
       if (close && mode === 'play' && Math.abs(k.s - camS - 6) < 14 && Math.abs(k.x) < 9 && lastPass.get(k.key) === undefined && lastPass.size < 60) { lastPass.set(k.key, t0); if (k.speed) A.play(k.kind === 'truck' ? 'truckpass' : 'carpass', 0.55, -k.dir); }
     }
@@ -123,32 +171,34 @@ function trapsFx(t0, dt) {
     if (p.type === 'barricade') { const drop = left > 0.18 ? 0 : clamp((0.18 - left) / 0.18, 0, 1); put(props.barricade, x, ROOF + (1 - drop * drop) * 7, p.s, 0, (1 - drop) * 0.25); }
     if (p.type === 'oil') { O.position.set(x, ROOF + 0.05, -p.s - (p.len * (0.7 - 0.7 * k)) / 2); O.rotation.set(0, 0, 0); O.scale.set(0.86 * (0.3 + 0.7 * k), 1, 0.3 + 0.7 * k); O.updateMatrix(); props.oil?.add(O.matrix); O.scale.setScalar(1); }
     if (p.type === 'arc') { const n = left > 0 ? (Math.random() < k * 0.7 ? 1 : 0) : 5; for (let i = 0; i < n; i++) { const s = p.s + rnd(0, p.len); fx.arcs.bolt(x + rnd(-0.1, 0.1), 6.3, -s, x + rnd(-1.1, 1.1), left > 0 ? rnd(5, 5.8) : ROOF + 0.03, -s + rnd(-1, 1), left > 0 ? 0.018 : 0.035); if (left <= 0) { fx.glow.add(x, 5, -s, 0, 0, 0, 3.4, 0, 0.08, [0.35, 0.5, 1], 0.8); if (Math.random() < 0.3) fx.spark(x + rnd(-1, 1), ROOF + 0.1, -s, 3, [1.4, 1.8, 3]); } } }
-    if (p.type === 'smoke' && t0 < p.end) { const want = dt * (left > 0 ? 40 : 95); for (let i = Math.floor(want + Math.random()); i--; ) fx.bank(rnd(-5.4, 5.4), ROOF + rnd(0.2, 2.2), -p.s - rnd(0, p.len)); }
+    if (p.type === 'smoke' && t0 < p.end) { const want = dt * (left > 0 ? 25 : 50); for (let i = Math.floor(want + Math.random()); i--; ) fx.bank(rnd(-5.4, 5.4), ROOF + rnd(0.2, 2.2), -p.s - rnd(0, p.len)); }
   }
 }
 function people(dt) {
-  const menu = mode === 'menu'; men.forEach((p) => (p.root.visible = false)); shieldMesh.forEach((m) => (m.visible = false)); boss.root.visible = false;
+  const menu = mode === 'menu'; for (const q of troupe) q.root.visible = false; shieldMesh.forEach((m) => (m.visible = false)); boss.root.visible = false;
   for (const r of game.racers) {
-    const p = men[r.c]; if (!p || (mode !== 'menu' && game.me.role === 'runner' && r !== game.focus && r.s < camS - 2.4) || r.s < camS - 14 || r.s > camS + 120) continue; if (!r.alive) r.deadT = (r.deadT || 0) + dt; else r.deadT = 0; if (r.deadT > 4) continue;
+    const p = men[r.i]; if (!p || (mode !== 'menu' && game.me.role === 'runner' && r !== game.focus && r.s < camS - 2.4) || r.s < camS - 14 || r.s > camS + 120) continue; if (!r.alive) r.deadT = (r.deadT || 0) + dt; else r.deadT = 0; if (r.deadT > 4) continue;
     p.root.visible = true; p.root.position.set(r.x, r.y, -r.s); const run = mode === 'count' || menu || paused ? 0 : game.v * r.mul; p.update(r, dt, r.alive ? run : 0, { menu: menu || mode === 'count', win: r.done || (game.over && game.result?.winner === 'runners') });
-    if (menu) p.root.rotation.y = Math.PI * 0.86; else { p.root.rotation.y = r.done && run < 2 ? damp(p.root.rotation.y, Math.PI, 5, dt) : clamp((r.x - r.tx) * 0.11, -0.4, 0.4); }
-    if (r.alive && r.shield > 0) { const m = shieldMesh[r.c]; m.visible = true; m.position.set(r.x, r.y + 0.95, -r.s); m.material.uniforms.a.value = r.shield < 1.5 ? 0.4 + 0.6 * Math.abs(Math.sin(r.shield * 9)) : 1; }
+    if (menu) p.root.rotation.y = wardrobe ? Math.PI * 0.94 + (calm ? 0 : Math.sin(performance.now() / 1600) * 0.5) : Math.PI * 0.86; else { p.root.rotation.y = r.done && run < 2 ? damp(p.root.rotation.y, Math.PI, 5, dt) : clamp((r.x - r.tx) * 0.11, -0.4, 0.4); }
+    if (r.alive && r.shield > 0) { const m = shieldMesh[r.i % 6]; m.visible = true; m.position.set(r.x, r.y + 0.95, -r.s); m.material.uniforms.a.value = r.shield < 1.5 ? 0.4 + 0.6 * Math.abs(Math.sin(r.shield * 9)) : 1; }
     if (r.alive && r.turbo > 0 && Math.random() < dt * 40) fx.smoke.add(r.x + rnd(-0.3, 0.3), r.y + rnd(0.1, 1.2), -r.s + 0.6, 0, 0.2, rnd(2, 5), 0.25, 1.5, 0.35, [0.9, 0.92, 0.95], 0.3);
     if (r.alive && r.slide > 0 && !r.air && Math.random() < dt * 40) { fx.spark(r.x, r.y + 0.06, -r.s, 1); fx.dust(r.x, r.y, -r.s, 1, 0.2); }
+    if (r.alive && r.glue > 0 && Math.random() < dt * 25) fx.dust(r.x, r.y, -r.s, 1, 0.22, [0.35, 0.75, 0.2]);
     if (r.safe > 0 && r.alive && !menu) p.root.visible = Math.sin(r.safe * 34) > -0.55; // blinks while protected
   }
 }
 /* The saboteur shows up on the roof ahead during the countdown, points at the runners and vanishes. */
 const VILLAIN = { alive: true, air: false, slide: 0, stun: 0, vy: 0, lane: 1, x: 0, tx: 0, mul: 1, shield: 0, turbo: 0, y: ROOF, ground: ROOF, lives: 3, c: 0 }; let pointed = false;
 function villain(dt) {
-  const s = game.focus.s + 9, l = game.focus.lane === 1 ? 2 : 1, x = LANES[l], y = Math.max(0, game.heightAt(l, s)); if (mode !== 'count') { if (pointed) { pointed = false; fx.burst(x, y, -s, 12); for (let i = 0; i < 10; i++) fx.bank(x + rnd(-0.4, 0.4), y + rnd(0.2, 1.8), -s); } return; }
+  const s = game.focus.s + 9, l = game.focus.lane === 1 ? 2 : 1, x = LANES[l], y = Math.max(0, game.heightAt(l, s)); if (mode === 'count' && (!game.saboteur || game.saboteur.none)) return; if (mode !== 'count') { if (pointed) { pointed = false; fx.burst(x, y, -s, 12); for (let i = 0; i < 10; i++) fx.bank(x + rnd(-0.4, 0.4), y + rnd(0.2, 1.8), -s); } return; }
   boss.root.visible = true; boss.root.position.set(x, y, -s); boss.root.rotation.y = Math.PI - Math.atan2(x - game.focus.x, 9) - 0.12; if (!pointed && count < 1.9) { pointed = true; boss.point(); } boss.update(VILLAIN, dt, 0, { menu: true });
 }
 /* ---------- Camera ---------- */
 const P = new THREE.Vector3(), L = new THREE.Vector3();
 function moveCamera(dt) {
   const p = portrait(), f = game.focus; let fov;
-  if (mode === 'menu' || mode === 'load') { const s = world.menuSpot, a = performance.now() / 1000, q = calm ? 0 : Math.sin(a * 0.25) * 0.35; camS = f.s; P.set(s.camera.x + q, s.camera.y, s.camera.z + s.s - f.s); L.set(s.look.x, s.look.y, s.look.z + s.s - f.s); fov = p ? s.fov.portrait : s.fov.landscape; }
+  if (mode === 'menu' || mode === 'load') { const s = world.menuSpot, a = performance.now() / 1000, q = calm ? 0 : Math.sin(a * 0.25) * 0.35; camS = f.s; P.set(s.camera.x + q, s.camera.y, s.camera.z + s.s - f.s); L.set(s.look.x + (p ? 0.5 : 0), s.look.y - (p ? 1.05 : 0), s.look.z + s.s - f.s); fov = p ? s.fov.portrait : s.fov.landscape;
+    if (wardrobe) { const x = f.x, y = f.y; fov = 42; P.set(x, y + 1, 5.4 - f.s); L.set(x + (p ? 0 : 1.7), y + (p ? 0.02 : 0.9), -f.s); } }
   else {
     const sab = game.me.role === 'saboteur', gap = f.s - camS; camS = Math.abs(gap) > 12 ? f.s : damp(camS, f.s, 20, dt); camX = damp(camX, f.x * (sab ? 0.3 : 0.72), 9, dt); camY = damp(camY, f.ground > 0.2 || f.y > ROOF ? Math.min(f.ground, ROOF) : 0, 5, dt);
     let ahead = 99; for (const c of game.crossings) if (c.s + c.len > f.s) { ahead = c.s - f.s; break; } camK = damp(camK, ahead < 24 ? 1 : 0, 2.6, dt); // stand back to show the cars
@@ -160,11 +210,17 @@ function moveCamera(dt) {
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = damp(camera.fov, fov, 5, dt); camera.updateProjectionMatrix(); }
   const q = calm ? 0 : fx.shake * 0.35; camera.position.set(P.x + rnd(-q, q), P.y + rnd(-q, q), P.z); camera.lookAt(L); if (!calm && mode === 'play') { look = damp(look, (f.tx - f.x) * -0.007, 8, dt); camera.rotateZ(look); }
 }
+/* ---------- Day and night ---------- */
+let night = 0;
+function daylight() {
+  const l = world.light || { day: 1, dusk: 0, night: 0 }; night = clamp(l.dusk * 0.7 + l.night, 0, 1); renderer.toneMappingExposure = world.exposure ?? 0.9; for (const m of glows) m.emissiveIntensity = m.name === 'car_glow' ? 0.12 + night * 2.4 : /^props/.test(m.name) ? 1 + night : night * 1.5; if (beams) beams.opacity = night * 0.45; fx.smoke.m.uniforms.lum.value = 1 - 0.68 * night;
+  if (mode !== 'play') return; const now = l.night > 0.6 ? 'night' : l.dusk > 0.5 ? (phase === 'night' ? 'morning' : 'evening') : phase; if (now !== phase && !(phase === 'morning' && now === 'evening')) { phase = now; ui.city(now); } A.setAmbience({ night, zip: game.playing && game.me.zip > 0 });
+}
 /* ---------- Frame ---------- */
 function update(dt) {
   if (mode === 'count') { const a = Math.ceil(count); count -= dt; const b = Math.ceil(count); if (a !== b || a > 3) { if (count > 0) { ui.big(String(Math.min(3, Math.max(1, b)))); A.play('count'); } else { mode = 'play'; ui.big('big.go'); A.play('go'); A.music(true, 0.35); if (game.me.role === 'runner') ui.hint('hud.hint', 5000); } } }
   else if (mode === 'play' || mode === 'end') { if (!game.over) game.step(dt); }
-  const f = game.focus; people(dt); villain(dt); draw(dt); fx.update(dt); moveCamera(dt); world.update(camS, dt, game.t, game); const h = (innerHeight * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360)); fx.smoke.m.uniforms.h.value = fx.glow.m.uniforms.h.value = h;
+  const f = game.focus; people(dt); villain(dt); draw(dt); fx.update(dt); moveCamera(dt); world.update(camS, dt, game.t, game); daylight(); const h = (innerHeight * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360)); fx.smoke.m.uniforms.h.value = fx.glow.m.uniforms.h.value = h;
   if (mode === 'play' || mode === 'count') { if (game.me.role === 'saboteur') ui.sab(game); else ui.hud(game); }
   if (mode === 'play') {
     const own = game.playing; A.setSpeed(game.v * f.mul, f.air ? 'air' : f.ground < 0.5 ? 'street' : 'roof', own && !(f.slide > 0));
@@ -174,9 +230,9 @@ function update(dt) {
 let lastT = 0, acc = 0, frames = 0;
 function measure(raw) { if (document.hidden || raw > 0.4 || mode === 'load') return; acc += raw; if (++frames < 80) return; const fps = frames / acc; acc = frames = 0; if (fps > 48 || level >= steps.length - 1 || params.has('q')) return; level++; world.setQuality(steps[level][0]); resize(); }
 function frame(now) { requestAnimationFrame(frame); const raw = (now - lastT) / 1000; lastT = now; if (window.jeu.hold) return; measure(raw); room.tick(Math.min(raw, 0.25)); if (paused) return; update(Math.min(raw, 0.05) * slow); renderer.render(scene, camera); }
-window.jeu = { snap: () => { camS = game.focus.s; camX = game.focus.x * 0.72; camY = Math.min(game.focus.ground, ROOF); camK = game.crossings.some((c) => c.s + c.len > camS && c.s - camS < 24) ? 1 : 0; }, game, room, ui, act, update, solo, begin, scene, camera, renderer, render: () => renderer.render(scene, camera), get mode() { return mode; }, set mode(m) { mode = m; }, hold: false };
+window.jeu = { snap: () => { camS = game.focus.s; camX = game.focus.x * 0.72; camY = Math.min(game.focus.ground, ROOF); camK = game.crossings.some((c) => c.s + c.len > camS && c.s - camS < 24) ? 1 : 0; }, game, room, ui, act, update, solo, begin, scene, camera, renderer, render: () => renderer.render(scene, camera), get world() { return world; }, get mode() { return mode; }, set mode(m) { mode = m; }, hold: false };
 
 try {
-  await load(); toMenu(); update(0.016); renderer.compile(scene, camera); ui.load(1); const code = location.hash.slice(1).toUpperCase(); if (/^[A-Z]{4}$/.test(code)) ui.openLobby(code); if (!window.RTCPeerConnection) ui.setMultiplayer(false);
+  await load(); faces(); toMenu(); update(0.016); renderer.compile(scene, camera); ui.load(1); const code = location.hash.slice(1).toUpperCase(); const defi = readDefi(location.hash); if (defi) ui.openDefi(defi); else if (/^[A-Z]{4}$/.test(code)) ui.openLobby(code); if (!window.RTCPeerConnection) ui.setMultiplayer(false);
   requestAnimationFrame((n) => { lastT = n; frame(n); });
 } catch (e) { console.error(e); ui.fail(e.message); }

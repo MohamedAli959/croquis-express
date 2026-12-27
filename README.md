@@ -69,6 +69,6 @@ L'appli accueille plusieurs couples, chacun dans son **espace** privé (données
 
 ## Dernier Debout (`/jeu/`)
 
-Course 3D sur les toits de trains en marche vers la gare, avec des passages à niveau où passent des voitures. Seul, ou jusqu'à 6 avec un code ; l'un des joueurs est le saboteur et pose des pièges. Modèles et textures : créations originales et sources CC0, dans `jeu/assets/`. Fichiers : `jeu/` (page) et `api/jeu.js` (mise en relation des téléphones ; la course passe ensuite en direct entre eux, en WebRTC).
+Course 3D sur les toits de trams, avec des carrefours où passent des voitures et des câbles auxquels s'accrocher. Le jour tombe en route et la ville change tous les 2 km (port, médina, néons, nord). Seul, en défi du jour, ou jusqu'à 6 avec un code : duel sans piège, ou avec un saboteur (un joueur ou l'ordinateur). Missions, pièces et couleurs débloquées restent sur le téléphone (localStorage). Modèles et textures : créations originales et sources CC0, dans `jeu/assets/` ; police Bricolage Grotesque (OFL). Fichiers : `jeu/` (page) et `api/jeu.js` (mise en relation des téléphones ; la course passe ensuite en direct entre eux, en WebRTC).
 Totalement séparé de « Nous Deux » : ses clés Redis commencent par `jeu:` et expirent après une heure.
 Si certains réseaux mobiles bloquent la connexion directe, un relais peut être ajouté avec `TURN_URLS`, `TURN_USERNAME` et `TURN_CREDENTIAL`.

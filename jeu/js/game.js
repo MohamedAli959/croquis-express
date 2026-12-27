@@ -1,37 +1,40 @@
 // Rules of the game, without any display: runners, traps, items, network state.
-import { Course, LANES, ROOF, FINISH, STEP_UP, JUMP, GRAV, SLIDE, VIEW, RAMP_T, V0, V1, speedAt, seeded } from './course.js';
+import { Course, LANES, ROOF, FINISH, STEP_UP, JUMP, GRAV, SLIDE, VIEW, RAMP_T, V0, V1, CITY, HANG, cityAt, speedAt, seeded } from './course.js';
 import { think, plot, SKILL } from './bots.js';
-export { LANES, ROOF, FINISH, WAGON, OBSTACLE, CARS, speedAt } from './course.js';
+export { LANES, ROOF, FINISH, WAGON, OBSTACLE, CARS, CITY, CITIES, cityAt, COLORS, FREE_COLORS, PEOPLE, WIRE, HANG, speedAt } from './course.js';
 
-export const ITEMS = ['shield', 'turbo', 'jammer', 'flash'];
+export const ITEMS = ['shield', 'turbo', 'jammer', 'flash', 'glue', 'paint', 'swap'];
+export const RIVAL = { flash: 60, glue: 60, paint: 60, swap: 40 }; // powers against another runner, and their reach in metres
+export const GLUE = 2.5, PAINT = 3, COMBO_T = 6;
 export const COST = { oil: 20, smoke: 25, barricade: 30, arc: 35, decouple: 45 };
 export const TRAPS = { // hold: seconds of danger; cool: seconds before the same trap again
-  oil: { len: 5, hold: 12, cool: 2 }, smoke: { len: 25, hold: 7, cool: 7 }, barricade: { len: 0.8, hold: 14, cool: 1.5, h: 1 }, arc: { len: 8, hold: 3, cool: 4 }, decouple: { len: 20, hold: 12, cool: 6 },
+  oil: { len: 5, hold: 12, cool: 2 }, smoke: { len: 25, hold: 5, cool: 7 }, barricade: { len: 0.8, hold: 14, cool: 1.5, h: 1 }, arc: { len: 8, hold: 3, cool: 4 }, decouple: { len: 20, hold: 12, cool: 6 },
 };
 export const BOTS = ['Rex', 'Viper', 'Fantôme', 'Taureau', 'Nova', 'Cobra']; // default name per skin
 export const ARM = 1.1, REGEN = 9, SAFE = 1.5, LIVES = 3, COINS_TURBO = 30;
-const COYOTE = 0.08, BUFFER = 0.15, STEP = 0.02, TRAP_ID = 1e6, ROW = 13;
+const WIRE_MAX = 7.5; // nobody grabs from higher
+const COYOTE = 0.08, BUFFER = 0.15, STEP = 0.02, TRAP_ID = 1e6, ROW = 18, MERCY = 1.5;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
 const near = (x) => (x < -1.8 ? 0 : x > 1.8 ? 2 : 1), r2 = (n) => Math.round(n * 100) / 100;
 const num = (x, a, b) => typeof x === 'number' && x >= a && x <= b, int = (x, a, b) => Number.isInteger(x) && x >= a && x <= b, has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const HOWS = ['obstacle', 'wall', 'fall', 'car', 'barricade', 'arc', 'oil', 'decouple', 'flash', 'left', 'time'];
-const TIMERS = ['slide', 'stun', 'safe', 'shield', 'turbo', 'lock', 'smoke', 'buf', 'coy'];
+const TIMERS = ['slide', 'stun', 'safe', 'shield', 'turbo', 'lock', 'smoke', 'buf', 'coy', 'glue', 'paint', 'comboT'];
 
 export class Game {
   // on(event, data): for display and sound. tell(message): to be sent reliably to the other phones.
   constructor(on = () => {}) { this.on = on; this.tell = () => {}; this.cost = COST; this.auto = false; this.reset(); }
   // roster: [{name, c, bot, local, role}]; me: index in roster; host: this phone decides traps and the end.
-  reset({ seed = (Math.random() * 2 ** 31) | 0, roster = [{ name: '', c: 0, bot: false, local: true, role: 'runner' }], me = 0, host = true, mode = 'solo' } = {}) {
+  reset({ seed = (Math.random() * 2 ** 31) | 0, roster = [{ name: '', c: 0, bot: false, local: true, role: 'runner' }], me = 0, host = true, mode = 'solo', saboteur = 'cpu' } = {}) { // saboteur: 'none' = no traps at all
     this.seed = seed | 0; this.mode = mode; this.host = host; this.finish = mode === 'race' ? FINISH : Infinity; this.rnd = seeded(seed ^ (0x51ed + me * 7919));
-    this.course = new Course(this.seed, this.finish); for (const k of ['wagons', 'obstacles', 'crossings', 'coins', 'items']) this[k] = this.course[k];
+    this.course = new Course(this.seed, this.finish); for (const k of ['wagons', 'obstacles', 'crossings', 'coins', 'items', 'cables']) this[k] = this.course[k];
     this.traps = []; this.trapId = 0; this.t = 0; this.v = V0; this.over = false; this.result = null; this.energy = 40; this.jam = 0; this.cool = { oil: 0, smoke: 0, barricade: 0, arc: 0, decouple: 0 }; this.pause = 0; this.watched = -1; this.sweep = 0; this.doneCount = 0;
     const grid = [1, 0, 2, 1, 0, 2]; let n = 0; // starting grid: two rows of three
     this.players = roster.map((q, i) => {
-      const p = { i, name: q.name || BOTS[q.c] || '', c: q.c, bot: !!q.bot, local: !!q.local, human: !q.bot, me: i === me, role: q.role === 'saboteur' ? 'saboteur' : 'runner' }; if (p.role === 'saboteur') return Object.assign(p, { s: 0, x: 0, y: ROOF, alive: true, wait: 0, hits: 0 });
-      const k = n++, lane = grid[k % 6], s = k < 3 ? 0 : -3; return Object.assign(p, { lane, from: lane, x: LANES[lane], tx: LANES[lane], y: ROOF, ground: ROOF, vy: 0, air: false, s, ns: s, nt: -1, mul: 1, slide: 0, stun: 0, safe: 0, shield: 0, turbo: 0, lock: 0, smoke: 0, buf: 0, coy: 0, dive: false, flash: 0, lives: LIVES, coins: 0, near: 0, item: null, hold: 0, alive: true, done: false, doneAt: 0, rank: 0, how: '', hit: 0, skid: 0, brush: 0, gates: 0, wait: 0, skill: SKILL[i % SKILL.length], auto: false, sway: (i * 2.4) % 6 });
+      const p = { i, name: q.name || BOTS[q.c] || '', c: q.c, p: q.p ?? q.c % 6, bot: !!q.bot, local: !!q.local, human: !q.bot, me: i === me, role: q.role === 'saboteur' ? 'saboteur' : 'runner' }; if (p.role === 'saboteur') return Object.assign(p, { s: 0, x: 0, y: ROOF, alive: true, wait: 0, hits: 0 });
+      const k = n++, lane = grid[k % 6], s = k < 3 ? 0 : -3; return Object.assign(p, { lane, from: lane, x: LANES[lane], tx: LANES[lane], y: ROOF, ground: ROOF, vy: 0, air: false, s, ns: s, nt: -1, mul: 1, slide: 0, stun: 0, safe: 0, shield: 0, turbo: 0, lock: 0, smoke: 0, buf: 0, coy: 0, dive: false, flash: 0, lives: LIVES, coins: 0, near: 0, zip: 0, cable: 0, leap: false, glue: 0, paint: 0, mercy: 0, ep: 0, fx: -1, combo: 1, comboT: 0, picked: 0, row: 0, rowN: 0, city: 0, st: { near: 0, cables: 0, coins: 0, powers: 0, cities: 0, metres: 0, jumps: 0, slides: 0, hits: 0 }, item: null, hold: 0, alive: true, done: false, doneAt: 0, rank: 0, how: '', hit: 0, skid: 0, brush: 0, gates: 0, wait: 0, skill: SKILL[i % SKILL.length], auto: false, sway: (i * 2.4) % 6 });
     });
     this.racers = this.players.filter((p) => p.role === 'runner'); this.me = this.players[me] || this.players[0];
-    this.saboteur = this.players.find((p) => p.role === 'saboteur') || this.robot(); this.course.grow(VIEW + 60);
+    this.saboteur = this.players.find((p) => p.role === 'saboteur') || this.robot(); if (saboteur === 'none') this.saboteur.none = true; this.course.grow(VIEW + 60);
   }
   robot() { return { i: -1, name: '', c: -1, bot: true, local: this.host, human: false, me: false, role: 'saboteur', alive: true, wait: 0, hits: 0, s: 0, x: 0, y: ROOF }; }
   get alive() { return this.racers.filter((r) => r.alive); }
@@ -47,23 +50,55 @@ export class Game {
   /* ----- Actions of a runner ----- */
   move(r, d) { if (!r.alive || r.done || r.lock > 0) return; const l = clamp(r.lane + Math.sign(d), 0, 2); if (l === r.lane) return; r.from = r.lane; r.lane = l; r.tx = LANES[l]; this.on('lane', r); }
   jump(r) {
-    if (!r.alive || r.done) return; if (r.air && r.coy <= 0) { r.buf = BUFFER; r.dive = false; return; }
+    if (!r.alive || r.done) return; if (r.zip > 0) { if (r.zip < this.v * r.mul * 0.55) r.leap = true; return; } // at the end of the cable: big jump if (r.air && r.coy <= 0) { r.buf = BUFFER; r.dive = false; return; }
     const up = r.air ? 0 : clamp(this.heightAt(near(r.x), r.s + 0.5) - this.heightAt(near(r.x), r.s), 0, 0.2) * 0.8 * this.v * r.mul; // a little help uphill
-    r.vy = JUMP + up; r.air = true; r.coy = r.buf = r.slide = 0; r.dive = false; this.on('jump', r);
+    r.vy = JUMP + up; r.air = true; r.coy = r.buf = r.slide = 0; r.dive = false; r.st.jumps++; this.on('jump', r);
   }
-  duck(r) { if (!r.alive || r.done) return; r.buf = 0; if (r.air) { r.vy = Math.min(r.vy, -16); r.coy = 0; r.dive = true; } else if (r.slide <= 0.2) { r.slide = SLIDE; this.on('slide', r); } }
+  duck(r) { if (!r.alive || r.done) return; r.buf = 0; if (r.zip > 0) { this.letGo(r); r.vy = -4; return; } if (r.air) { r.vy = Math.min(r.vy, -16); r.coy = 0; r.dive = true; } else if (r.slide <= 0.2) { r.slide = SLIDE; r.st.slides++; this.on('slide', r); } }
   ahead(r, max) { let b = null; for (const o of this.racers) if (o !== r && o.alive && !o.done && o.s > r.s + 1 && o.s - r.s < max && (!b || o.s < b.s)) b = o; return b; }
-  use(r) { const it = r.item; if (!it || !r.alive || r.done) return; const to = it === 'flash' ? this.ahead(r, 45) : null; r.item = null; this.apply(r, it, to); this.tell({ e: 'use', r: r.i, it, w: to ? to.i : -1 }); }
-  apply(r, it, to) { if (it === 'shield') r.shield = 8; if (it === 'turbo') r.turbo = 2.3; if (it === 'jammer') this.jam = 5; if (to) to.flash = 0.45; this.on('use', { r, it, to }); }
+  /* The runner a power would hit: just ahead, else the nearest within reach. swap only trades with somebody ahead. */
+  target(r, it) { const max = RIVAL[it]; if (!max) return null; let b = this.ahead(r, max); if (!b && it !== 'swap') for (const o of this.racers) if (o !== r && o.alive && !o.done && Math.abs(o.s - r.s) < max && (!b || Math.abs(o.s - r.s) < Math.abs(b.s - r.s))) b = o; return b; }
+  use(r) { // without anybody in reach a rival power is kept ('nouse')
+    const it = r.item; if (!it || !r.alive || r.done) return; const to = this.target(r, it); if (RIVAL[it] && !to) return this.on('nouse', { r, it });
+    if (it === 'swap') { if (this.host) { if (this.swap(r, to)) r.st.powers++; else this.on('nouse', { r, it }); return; } } else this.apply(r, it, to);
+    r.item = null; r.st.powers++; this.tell({ e: 'use', r: r.i, it, w: to ? to.i : -1 });
+  }
+  apply(r, it, to) {
+    if (it === 'shield') r.shield = 8; if (it === 'turbo') r.turbo = 2.3; if (it === 'jammer') this.jam = 5;
+    if (to && !this.parry(to)) { to.fx = this.t; if (it === 'flash') to.flash = 0.45; if (it === 'glue') to.glue = GLUE; if (it === 'paint') to.paint = PAINT; to.mercy = Math.max(to.mercy, (it === 'flash' ? 0.95 : it === 'glue' ? GLUE : PAINT) + MERCY); }
+    this.on('use', { r, it, to });
+  }
+  parry(r) { if (r.shield <= 0) return false; r.shield = 0; this.on('block', r); return true; }
+  /* Two runners trade their whole state of motion, so the new place is as safe as it was for the other. Host only; everybody else hears the result. */
+  swap(a, b) {
+    if (!a.alive || a.done || !b.alive || b.done || Math.abs(a.s - b.s) > 55 || Math.max(a.s, b.s) > this.finish - 60) return false; a.item = null;
+    if (this.parry(b)) { this.tell({ e: 'swap', r: a.i, w: b.i, x: 1 }); this.on('use', { r: a, it: 'swap', to: b }); return true; }
+    const q = (r) => [r2(r.local ? r.s : r.ns), r.lane, r2(r.y), r2(r.vy), r.air ? 1 : 0, r2(Math.max(0, r.zip))], A = q(a), B = q(b);
+    this.tell({ e: 'swap', r: a.i, w: b.i, t: r2(this.t), A, B }); this.trade(a, b, A, B, 0); return true;
+  }
+  trade(a, b, A, B, age) { this.land(a, B, age); this.land(b, A, age); this.on('use', { r: a, it: 'swap', to: b }); }
+  land(r, q, age) {
+    r.ep++; r.nt = -1; if (!r.alive || r.done) return; const d = age * this.v; r.s = r.ns = q[0] + d; r.lane = r.from = q[1]; r.x = r.tx = LANES[q[1]]; r.vy = q[3] - (q[4] && q[5] <= 0 ? GRAV * age : 0); r.air = !!q[4]; r.zip = Math.max(0, q[5] - d); if (r.air && q[5] > 0 && r.zip <= 0) r.vy = 0;
+    const g = this.heightAt(r.lane, r.s); r.y = r.air ? Math.max(g, q[2] + (r.zip > 0 ? 0 : q[3] * age)) : g || q[2]; if (!g && !r.air && q[2] > 1) r.air = true; r.slide = r.stun = r.lock = r.buf = r.coy = 0; r.dive = r.leap = false; r.mul = Math.max(r.mul, 0.8); r.safe = Math.max(r.safe, SAFE); r.mercy = Math.max(r.mercy, SAFE + MERCY);
+  }
+  /* ----- Combo of the player of this phone ----- */
+  raise(r) { if (!r.me) return; r.comboT = COMBO_T; if (r.combo < 5) { r.combo++; this.on('combo', r); } }
+  /* ----- Cable ----- */
+  grab(r) {
+    if (!r.air || r.y < ROOF - 0.2 || r.y > WIRE_MAX) return; for (const k of this.cables) if (k.id !== r.cable && k.lane === r.lane && r.s > k.s - 4 && r.s < k.s + 1.5 && Math.abs(r.x - LANES[k.lane]) < 1.6) { r.cable = k.id; r.zip = k.s + k.len - r.s; r.vy = r.slide = r.buf = r.stun = 0; r.dive = r.leap = false; r.st.cables++; this.on('zip', { r, cable: k }); this.raise(r); return; }
+  }
+  letGo(r, end) { r.zip = 0; r.air = true; r.coy = 0; r.vy = end && r.leap ? 11.5 : 0; if (end) r.safe = Math.max(r.safe, r.leap ? 1.2 : 0.35); r.leap = false; this.on('zipend', r); }
+  hang(r, d, dt) { r.zip -= d; r.air = true; r.vy = 0; r.y = damp(r.y, HANG, 14, dt); r.ground = this.heightAt(near(r.x), r.s); if (r.zip <= 0) this.letGo(r, true); }
   /* ----- Losing lives ----- */
   // life=false: only a stumble. Returns true if the hit counted.
   hurt(r, how, life = true, what = how) {
-    if (!r.alive || r.done || r.safe > 0) return false;
-    if (r.shield > 0) { r.shield = 0; r.safe = 1; this.on('block', r); this.tell({ e: 'block', r: r.i }); return false; }
-    r.turbo = 0; if (life) { r.lives--; r.stun = 0.7; r.mul = Math.min(r.mul, 0.45); r.safe = SAFE; } else { r.stun = 0.45; r.mul *= 0.6; r.safe = 0.5; } if (TRAPS[how]) this.saboteur.hits++;
+    if (!r.alive || r.done || r.safe > 0) return false; const spared = life && r.mercy > 0; if (spared) life = false; // a rival's power never costs a life
+    if (r.shield > 0 && !spared) { r.shield = 0; r.safe = 1; this.on('block', r); this.tell({ e: 'block', r: r.i }); return false; }
+    r.turbo = 0; if (life) { r.lives--; r.stun = 0.7; r.mul = Math.min(r.mul, 0.45); r.safe = SAFE; } else { r.stun = 0.45; r.mul *= 0.6; r.safe = spared ? 0.8 : 0.5; if (spared) r.mercy = Math.max(r.mercy, 1.3); }
+    r.st.hits++; if (r.combo > 1) { r.combo = 1; r.comboT = 0; this.on('combo', r); } if (TRAPS[how]) this.saboteur.hits++;
     this.on('hurt', { r, how, what, life }); this.tell({ e: 'hurt', r: r.i, h: how, l: r.lives, b: life ? 1 : 0 }); if (r.lives <= 0) this.out(r, how); return true;
   }
-  out(r, how) { if (!r.alive || r.done) return; r.alive = false; r.how = how; r.shield = r.turbo = r.slide = 0; r.item = null; if (r.local || (this.host && (how === 'left' || how === 'time'))) this.tell({ e: 'out', r: r.i, h: how, s: r2(r.s) }); this.on('out', r); }
+  out(r, how) { if (!r.alive || r.done) return; r.alive = false; r.how = how; r.shield = r.turbo = r.slide = r.zip = r.glue = r.paint = 0; r.item = null; if (r.local || (this.host && (how === 'left' || how === 'time'))) this.tell({ e: 'out', r: r.i, h: how, s: r2(r.s) }); this.on('out', r); }
   respawn(r) { // back on the nearest roof, with no hole just after
     const v = this.v, c = this.course; c.grow(r.s + VIEW); let best = -1, at = r.s;
     for (let d = 0; d < 90 && best < 0; d += 2) for (const l of [r.lane, 1, r.lane ? 0 : 2, 2]) { let ok = true; for (let k = 0; ok && k <= v * 0.8; k += 2) ok = c.heightAt(l, r.s + d + k) >= (k > 8 ? 0.01 : ROOF) && !this.falling(l, r.s + d + k); if (ok) { best = l; at = r.s + d; break; } }
@@ -77,12 +112,13 @@ export class Game {
     if (this.jam <= 0) this.energy = Math.min(100, this.energy + REGEN * dt);
     let lead = -1e9, ref = 0, hum = 0, back = 1e9, front = 0, left = 0; for (const r of this.racers) { if (r.s > front) front = r.s; if (!r.alive) continue; if (!r.done) { left++; if (r.s > lead) lead = r.s; if (r.human) { ref += r.s; hum++; } } if (r.s < back) back = r.s; } ref = hum ? ref / hum : lead - 6;
     this.course.advance(front + VIEW + 60); if ((this.sweep -= dt) <= 0) { this.sweep = 0.3; if (back < 1e8) this.course.drop(back - 30); }
-    if (this.host && this.saboteur.bot && !this.over) plot(this, dt); this.runTraps();
+    if (this.host && this.saboteur.bot && !this.saboteur.none && !this.over) plot(this, dt); this.runTraps();
     for (const r of this.racers) {
       if (!r.alive) continue; for (let i = 0; i < TIMERS.length; i++) if (r[TIMERS[i]] > 0) r[TIMERS[i]] = Math.max(0, r[TIMERS[i]] - dt);
+      if (r.mercy > 0) r.mercy = Math.max(r.air || r.stun > 0 || r.safe > 0 ? 0.1 : 0, r.mercy - dt); if (r.combo > 1 && r.comboT <= 0 && !r.done) { r.combo--; r.comboT = r.combo > 1 ? COMBO_T / 2 : 0; this.on('combo', r); }
       if (r.done) { r.mul = damp(r.mul, 0, v / (15 - 1.5 * r.rank), dt); r.s += v * r.mul * dt; r.x = damp(r.x, r.tx, 6, dt); this.fall(r, dt); continue; }
       if (r.flash > 0 && (r.flash -= dt) <= 0) { r.flash = 0; this.on('flash', r); if (r.local) this.hurt(r, 'flash', false); if (!r.alive) continue; }
-      const band = r.human ? clamp((lead - r.s - 10) * 0.002, 0, 0.06) : clamp((ref - r.s) * 0.003, -0.06, 0.08) + Math.sin(this.t * 0.35 + r.sway) * 0.02, target = (r.stun > 0 ? 0.55 : 1 + band) * (r.turbo > 0 ? 1.35 : 1);
+      const band = r.human ? clamp((lead - r.s - 10) * 0.002, 0, 0.06) : clamp((ref - r.s) * 0.003, -0.06, 0.08) + Math.sin(this.t * 0.35 + r.sway) * 0.02, target = (r.stun > 0 ? 0.55 : 1 + band) * (r.turbo > 0 ? 1.35 : 1) * (r.zip > 0 ? 1.25 : 1) * (r.glue > 0 ? 0.7 : 1);
       r.mul = damp(r.mul, target, r.stun > 0 ? 3 : 4.5, dt); if (!r.local) { this.ghost(r, dt); continue; }
       if (r.bot || (this.auto && r.me)) { r.auto = !r.bot; think(this, r, dt); }
       this.run(r, dt);
@@ -93,11 +129,12 @@ export class Game {
   // One runner of this phone. Everything a runner can hit is checked over the distance covered.
   run(r, dt) {
     const c = this.course, old = r.s, lane = near(r.x); let s = old + this.v * r.mul * dt;
+    if (r.zip > 0) { r.x = damp(r.x, r.tx, 9, dt); r.s = s; this.hang(r, s - old, dt); this.passed(r); this.collect(r, old); return; } // nothing can touch a runner on the cable
     if (r.lock <= 0 || r.air) { const x = damp(r.x, r.tx, 13, dt), l = near(x); if (l !== lane && c.heightAt(l, old) > r.y + STEP_UP) this.bump(r, lane); else r.x = x; }
     const l = near(r.x); if (c.heightAt(l, s) > r.y + STEP_UP) { // straight into the end of a wagon
       r.s = s; const pit = c.inHole(l, old); if (r.safe > 0 && !pit) r.safe = Math.max(r.safe, 0.2); if (pit) this.pit(r, l); else { this.hurt(r, 'wall'); if (r.alive) this.respawn(r); } return;
     }
-    r.s = s; this.fall(r, dt); if (r.y < ROOF - 1.4 && r.air && c.inHole(l, s)) return this.pit(r, l);
+    r.s = s; this.fall(r, dt); this.grab(r); if (r.zip > 0) return; if (r.y < ROOF - 1.4 && r.air && c.inHole(l, s)) return this.pit(r, l);
     let deep = false; // still inside something harmful while protected
     for (const o of c.obstacles) {
       if (o.s > s + 0.3 || o.s + o.len < old - 0.2 || o.gone || Math.abs(r.x - LANES[o.lane]) > (o.need === 'dodge' ? 1.35 : 1.25)) continue; const h = r.y - o.y; if (h < -1 || h >= o.h - 0.05 || (o.need === 'slide' && r.slide > 0 && h < 0.35)) continue;
@@ -108,13 +145,17 @@ export class Game {
     for (const q of c.crossings) if (s > q.s - 2) {
       if (s < q.s + q.len) for (const k of c.carsAt(q, this.t)) {
         const ds = Math.max(0, Math.abs(k.s - s) - k.wid / 2), dx = Math.abs(k.x - r.x) - k.len / 2; if (ds > 0.25 || r.y > k.hei - 0.12) continue;
-        if (dx < 0.18) { if (r.safe > 0) { deep = true; continue; } if (r.shield > 0) { this.hurt(r, 'car'); continue; } r.lives = 0; this.on('carhit', { r, car: { ...k } }); this.out(r, 'car'); return; }
-        if (dx < 1.1 && r.brush !== k.key && r.safe <= 0) { r.brush = k.key; r.near++; this.on('near', { r, car: k }); }
+        if (dx < 0.18) { if (r.safe > 0) { deep = true; continue; } if (r.shield > 0 || r.mercy > 0) { this.hurt(r, 'car'); continue; } r.lives = 0; r.st.hits++; this.on('carhit', { r, car: { ...k } }); this.out(r, 'car'); return; }
+        if (dx < 1.1 && r.brush !== k.key && r.safe <= 0) { r.brush = k.key; r.near++; r.st.near++; this.on('near', { r, car: k }); this.raise(r); }
       }
-      if (r.gates < q.n && s > q.s + q.len) { r.gates = q.n; this.on('checkpoint', r); }
     }
+    this.passed(r);
     if (deep) r.safe = Math.max(r.safe, 0.12); this.collect(r, old);
     if (s >= this.finish) this.arrive(r, this.t);
+  }
+  passed(r) { // crossings and city gates left behind
+    for (const q of this.crossings) if (r.gates < q.n && r.s > q.s + q.len) { r.gates = q.n; this.on('checkpoint', r); }
+    if (r.me && r.s >= (r.city + 1) * CITY) { r.city++; r.st.cities++; const c = cityAt(r.s, this.seed); this.on('city', { r, n: c.n, kind: c.kind }); }
   }
   fall(r, dt) { // ground and vertical move
     const g = (r.ground = this.heightAt(near(r.x), r.s));
@@ -131,11 +172,20 @@ export class Game {
     const l = [r.from, lane - 1, lane + 1, lane - 2, lane + 2].find((k) => k !== lane && Math.abs(k - lane) < 3 && free(k)); if (l !== undefined) { r.lane = r.from = l; r.tx = LANES[l]; }
   }
   collect(r, old) {
-    for (const it of this.items) { if (it.dead || it.s < old - 0.8 || it.s > r.s + 0.6 || r.item || Math.abs(it.x - r.x) > 1.3 || Math.abs(r.y + 0.9 - it.y) > 1.5) continue; it.dead = true; this.give(r); this.on('crate', r); this.tell({ e: 'crate', r: r.i, id: it.id, it: r.item }); }
-    if (r.me) for (const c of this.coins) if (!c.dead && c.s > old - 0.6 && c.s < r.s + 0.6 && Math.abs(c.x - r.x) < 1.25 && Math.abs(c.y - r.y - 0.8) < 1.1) { c.dead = true; r.coins++; this.on('coin', c); if (r.coins % COINS_TURBO === 0) { r.turbo = 2.3; this.on('use', { r, it: 'turbo', to: null, free: true }); } }
+    for (const it of this.items) { if (it.dead || it.s < old - 0.8 || it.s > r.s + 0.6 || (r.item && !(RIVAL[r.item] && !this.target(r, r.item))) || Math.abs(it.x - r.x) > 1.3 || Math.abs(r.y + 0.9 - it.y) > 1.5) continue; it.dead = true; this.give(r); this.on('crate', r); this.tell({ e: 'crate', r: r.i, id: it.id, it: r.item }); }
+    if (r.me) for (const c of this.coins) if (!c.dead && c.s > old - 0.6 && c.s < r.s + 0.6 && Math.abs(c.x - r.x) < 1.25 && Math.abs(c.y - r.y - 0.8) < 1.1 && !(c.zip && r.zip <= 0 && r.y < ROOF + 0.4)) {
+      c.dead = true; r.coins += r.combo; r.st.coins = r.coins; r.picked++; this.on('coin', c); if (r.row !== c.row) { r.row = c.row; r.rowN = 0; } if (++r.rowN === c.n && c.n > 3) this.raise(r); // a whole line
+      if (r.picked % COINS_TURBO === 0) { r.turbo = 2.3; this.on('use', { r, it: 'turbo', to: null, free: true }); }
+    }
   }
-  give(r) { const a = this.racers.length > 1 ? (this.ahead(r, 1e9) ? ['turbo', 'flash', 'jammer', 'shield', 'turbo', 'flash'] : ['shield', 'jammer', 'shield', 'turbo', 'jammer']) : ['shield', 'jammer', 'turbo']; r.item = a[Math.floor(this.rnd() * a.length)]; r.hold = 0.8 + this.rnd() * 3; }
-  arrive(r, t) { if (r.done || !r.alive) return; r.done = true; r.doneAt = t; r.rank = ++this.doneCount; r.slide = r.stun = 0; if (r.local) this.tell({ e: 'done', r: r.i, t: r2(t) }); this.on('done', r); }
+  /* What is in the chest: the further behind, the better. */
+  give(r) {
+    const run = this.running, n = run.length, traps = !this.saboteur.none; let a, before = 0; for (const o of run) if (o.s > r.s) before++;
+    if (n < 2) a = traps ? ['shield', 'jammer', 'turbo'] : ['shield', 'turbo']; else if (!before) a = ['shield', 'shield', 'paint', 'glue', traps ? 'jammer' : 'shield'];
+    else { a = before === n - 1 ? ['turbo', 'turbo', 'glue', 'flash', 'paint'] : ['turbo', 'shield', 'glue', 'flash', 'paint', traps ? 'jammer' : 'flash']; if (this.ahead(r, RIVAL.swap)) a.push('swap', ...(before === n - 1 ? ['swap'] : [])); }
+    r.item = a[Math.floor(this.rnd() * a.length)]; r.hold = 0.8 + this.rnd() * 3;
+  }
+  arrive(r, t) { if (r.done || !r.alive) return; r.done = true; r.doneAt = t; r.rank = ++this.doneCount; r.slide = r.stun = r.zip = r.glue = r.paint = 0; if (r.local) this.tell({ e: 'done', r: r.i, t: r2(t) }); this.on('done', r); }
   /* ----- Traps ----- */
   seen(r) { const a = (r.see ||= []); a.length = 0; for (const p of this.traps) if (this.t > p.born + 0.35 && this.t < p.end && p.type !== 'smoke') a.push(p); return a; } // what a bot has had time to notice
   runTraps() {
@@ -159,6 +209,7 @@ export class Game {
     if (s < 40 || s + len > this.finish - 45 || !this.course.onRoof(s, s + len, type === 'smoke' ? 25 : 6)) return 'place';
     for (const r of this.racers) if (r.alive && !r.done) { const far = (type === 'arc' || type === 'decouple' ? Math.max(25, this.v * Math.max(1, r.mul) * (ARM + 0.05) + 4) : 25) + (r.local ? 0 : this.v * 0.15); if (s + len > r.s - 1 && s < r.s + far) return 'close'; }
     let n = 0, back = 1e9; for (const r of this.racers) if (r.alive && !r.done && r.s < back) back = r.s; for (const p of this.traps) { if (p.type !== 'smoke' && p.s + p.len > back && ++n >= 7) return 'many'; if ((type === 'smoke') === (p.type === 'smoke') && s < p.s + p.len + 4 && s + len + 4 > p.s && (type === 'smoke' || p.lane === lane)) return 'place'; }
+    for (const k of this.cables) if (type !== 'smoke' && s < k.s + k.len + this.v * 0.7 && s + len > k.s + k.len - 4) return 'place'; // landing of a cable
     if (type === 'smoke') return ''; for (let q = s - 1; q <= s + len + 1; q += 1.5) if (this.heightAt(lane, q) < ROOF && !(type === 'decouple')) return 'place';
     let shut = 0; for (let l = 0; l < 3; l++) if (l !== lane && (this.obstacles.some((o) => o.lane === l && o.need === 'dodge' && o.s < s + len + 1 && o.s + o.len > s - 1) || this.traps.some((p) => p.lane === l && p.type !== 'oil' && p.type !== 'smoke' && p.s < s + len + 1 && p.s + p.len > s - 1))) shut++; if (shut >= 2) return 'blocked';
     const c = this.course, now = this.traps.filter((p) => p.type !== 'smoke' && this.t < p.end), all = [...now, { id, type, lane, s, len }], from = Math.max(s - 32, 0), to = s + len + 28;
@@ -188,9 +239,9 @@ export class Game {
   /* ----- End ----- */
   conclude() {
     const list = [...this.racers].sort((a, b) => b.done - a.done || (a.done ? a.doneAt - b.doneAt : b.s - a.s)); list.forEach((r, i) => (r.rank = i + 1));
-    const winner = list.some((r) => r.done) ? 'runners' : 'saboteur'; this.tell({ e: 'over', w: winner, o: list.map((r) => [r.i, r.done ? r2(r.doneAt) : -1, r2(r.s)]) }); this.end(winner);
+    const winner = this.saboteur.none || list.some((r) => r.done) ? 'runners' : 'saboteur'; this.tell({ e: 'over', w: winner, o: list.map((r) => [r.i, r.done ? r2(r.doneAt) : -1, r2(r.s)]) }); this.end(winner);
   }
-  end(winner) { this.over = true; const ranks = [...this.racers].sort((a, b) => a.rank - b.rank); const m = this.me, run = m.role === 'runner'; this.result = { kind: this.mode === 'solo' ? 'solo' : winner, winner, ranks, ...(this.mode === 'race' ? { saboteur: this.saboteur } : {}), ...(run ? { coins: m.coins, near: m.near } : { traps: m.hits }), won: run ? this.mode === 'race' && m.done : winner === 'saboteur', score: run ? this.score(m) : 0 }; this.on('end', this.result); }
+  end(winner) { this.over = true; const ranks = [...this.racers].sort((a, b) => a.rank - b.rank); const m = this.me, run = m.role === 'runner'; this.result = { kind: this.mode === 'solo' ? 'solo' : winner, winner, ranks, duel: !!this.saboteur.none && this.mode === 'race', ...(this.mode === 'race' && !this.saboteur.none ? { saboteur: this.saboteur } : {}), ...(run ? { coins: m.coins, near: m.near, stats: { ...m.st, metres: Math.max(0, Math.floor(m.s)) } } : { traps: m.hits, stats: { traps: m.hits } }), won: run ? this.mode === 'race' && (this.saboteur.none ? m.rank === 1 : m.done) : winner === 'saboteur', score: run ? this.score(m) : 0 }; this.on('end', this.result); }
   /* A human left (host side). */
   quit(i) { const p = this.players[i]; if (!p || this.over) return; if (p.role === 'saboteur') { this.takeover(); this.tell({ e: 'ai' }); } else this.out(p, 'left'); }
   takeover() { const hits = this.saboteur.hits; this.saboteur = this.robot(); this.saboteur.hits = hits; this.on('takeover', this.saboteur); }
@@ -198,11 +249,11 @@ export class Game {
   // A runner of another phone: carries on from its last known state.
   ghost(r, dt) {
     const d = this.v * r.mul * dt; r.ns += d; r.s = Math.abs(r.ns - r.s) > 14 ? r.ns : damp(r.s + d, r.ns, 9, dt); r.x = damp(r.x, r.tx, 13, dt); const g = this.heightAt(near(r.x), r.s);
-    if (r.air) this.fall(r, dt); else { r.ground = g; if (g > r.y - 1) r.y = Math.abs(g - r.y) < 0.6 ? g : damp(r.y, g, 14, dt); }
+    if (r.zip > 0) this.hang(r, d, dt); else if (r.air) this.fall(r, dt); else { r.ground = g; if (g > r.y - 1) r.y = Math.abs(g - r.y) < 0.6 ? g : damp(r.y, g, 14, dt); }
     if (this.host && r.ns > this.finish + 60) this.arrive(r, this.t);
   }
   pack() { // sent ~15 times a second on the lossy channel; the host sends everybody, a guest only itself
-    const o = []; for (const r of this.racers) if (r.alive && !r.done && (this.host || r.local)) o.push([r.i, r2(r.local ? r.s : r.ns), r.lane, r2(r.y), r2(r.vy), r2(r.slide), r2(r.stun), r2(r.mul), r2(r.shield), r2(r.turbo), r2(r.safe), r.lives, r.air ? 1 : 0]);
+    const o = []; for (const r of this.racers) if (r.alive && !r.done && (this.host || r.local)) o.push([r.i, r2(r.local ? r.s : r.ns), r.lane, r2(r.y), r2(r.vy), r2(r.slide), r2(r.stun), r2(r.mul), r2(r.shield), r2(r.turbo), r2(r.safe), r.lives, r.air ? 1 : 0, r2(Math.max(0, r.zip)), r2(r.glue), r2(r.paint), r2(r.mercy), r.ep]);
     const m = { k: 's', t: r2(this.t), r: o }; if (this.host) { m.n = r2(this.energy); m.j = r2(this.jam); } return m;
   }
   reach(t) { const k = Math.min(t, RAMP_T); return (V0 * k + ((V1 - V0) / RAMP_T / 2) * k * k + V1 * Math.max(0, t - RAMP_T)) * 1.42 + 25; } // nobody can be further than that
@@ -210,24 +261,34 @@ export class Game {
     if (!m || !num(m.t, 0, 1e5) || !Array.isArray(m.r) || m.r.length > 6) return; const age = clamp(this.t - m.t, 0, 0.4);
     if (from === null) { if (num(m.n, 0, 100)) this.energy = m.n; if (num(m.j, 0, 5)) this.jam = m.j; }
     for (const a of m.r) {
-      if (!Array.isArray(a) || a.length !== ROW || !a.every(Number.isFinite)) continue; const r = this.racers.find((q) => q.i === a[0]); if (!r || r.local || !r.alive || r.done || (from !== null && from !== r.i) || m.t < r.nt) continue;
+      if (!Array.isArray(a) || a.length !== ROW || !a.every(Number.isFinite)) continue; const r = this.racers.find((q) => q.i === a[0]); if (!r || r.local || !r.alive || r.done || (from !== null && from !== r.i) || m.t < r.nt || a[17] !== r.ep) continue; // ep: rows sent before a swap are void
       if (!int(a[2], 0, 2) || !num(a[1], -10, Math.min(this.finish + 40, this.reach(Math.max(this.t, m.t) + 0.5))) || !num(a[3], -1, 9)) continue; if (from !== null && m.t > this.t + 2) continue;
       r.nt = m.t; r.lane = a[2]; r.tx = LANES[a[2]]; r.vy = clamp(a[4], -40, 14); r.slide = clamp(a[5], 0, SLIDE); r.stun = clamp(a[6], 0, 1.5); r.mul = clamp(a[7], 0, 1.6); r.shield = clamp(a[8], 0, 8); r.turbo = clamp(a[9], 0, 2.5); r.safe = clamp(a[10], 0, 2); r.lives = clamp(Math.round(a[11]), 1, r.lives); r.ns = a[1] + age * this.v * r.mul;
       const air = a[12] === 1; if (air) { const y = a[3] + r.vy * age - 0.5 * GRAV * age * age; r.vy -= GRAV * age; r.y = Math.max(y, this.heightAt(near(r.x), r.ns)); } r.air = air;
+      const zip = clamp(a[13], 0, 100) - age * this.v * r.mul; if (zip > 0) { r.air = true; r.vy = 0; if (r.zip <= 0) { r.y = Math.max(ROOF, a[3]); const k = this.cables.find((q) => r.ns > q.s - 8 && r.ns < q.s + q.len + 4); this.on('zip', { r, cable: k || null }); } r.zip = zip; } else if (r.zip > 0) { r.zip = 0; this.on('zipend', r); }
+      if (this.t - r.fx > 0.5) { r.glue = clamp(a[14], 0, GLUE); r.paint = clamp(a[15], 0, PAINT); r.mercy = clamp(a[16], 0, 6); }
     }
   }
   /* Event of another phone. from: index of the sending player, null for the host. Returns true when the host must pass it on. */
   hear(m, from = null) {
     if (!m || typeof m !== 'object' || this.over) return false; const boss = from === null && !this.host, r = this.racers.find((q) => q.i === m.r), mine = r && !r.local && (boss || (this.host && m.r === from));
     switch (m.e) {
-      case 'hurt': if (!mine || !HOWS.includes(m.h) || !int(m.l, 0, LIVES)) return false; r.lives = Math.min(r.lives, m.l); r.stun = m.b ? 0.7 : 0.45; if (m.b) r.safe = SAFE; r.turbo = 0; if (TRAPS[m.h]) this.saboteur.hits++; this.on('hurt', { r, how: m.h, what: m.h, life: !!m.b }); if (m.h === 'fall' || m.h === 'decouple') this.on('fall', r); return true;
+      case 'hurt': if (!mine || !HOWS.includes(m.h) || !int(m.l, 0, LIVES)) return false; r.lives = Math.min(r.lives, m.l); r.stun = m.b ? 0.7 : 0.45; if (m.b) r.safe = SAFE; r.turbo = 0; if (TRAPS[m.h]) this.saboteur.hits++; r.zip = 0; this.on('hurt', { r, how: m.h, what: m.h, life: !!m.b }); if (m.h === 'fall' || m.h === 'decouple') this.on('fall', r); return true;
       case 'block': if (!mine) return false; r.shield = 0; this.on('block', r); return true;
       case 'out': if (!mine || !HOWS.includes(m.h) || !r.alive || r.done) return false; if (num(m.s, -10, this.reach(this.t + 1))) r.s = r.ns = m.s; if (m.h === 'car') this.on('carhit', { r, car: null }); this.out(r, m.h); return true;
       case 'done': if (!mine || !num(m.t, 0, 1e5) || r.done || !r.alive || this.mode !== 'race' || (this.host && (r.ns < this.finish - 75 || this.reach(this.t + 0.5) < this.finish))) return false; r.ns = r.s = Math.max(r.s, this.finish); this.arrive(r, this.host ? clamp(m.t, this.t - 0.5, this.t) : m.t); if (this.host) m.t = r2(r.doneAt); return true;
       case 'crate': { const it = this.items.find((q) => q.id === m.id); if (!mine || !r.alive || !ITEMS.includes(m.it) || !it || it.dead || Math.abs(it.s - r.ns) > 45) return false; it.dead = true; r.item = m.it; this.on('crate', r); return true; }
-      case 'use': { if (!mine || !r.alive || !ITEMS.includes(m.it) || (this.host && r.item !== m.it)) return false; const to = m.it === 'flash' ? this.racers.find((q) => q.i === m.w && q !== r && q.alive && !q.done && Math.abs(q.s - r.s) < 70) || null : null; r.item = null; this.apply(r, m.it, to); return true; }
+      case 'use': {
+        if (!mine || !r.alive || r.done || !ITEMS.includes(m.it) || (this.host && r.item !== m.it) || (!this.host && m.it === 'swap')) return false; const max = RIVAL[m.it], to = (max && this.racers.find((q) => q.i === m.w && q !== r && q.alive && !q.done && Math.abs(q.s - r.s) < max + 15)) || null;
+        if (this.host && (m.it === 'swap' ? !to || !this.swap(r, to) : max && !to)) { this.tell({ e: 'back', r: r.i, it: m.it }); return false; } if (m.it === 'swap') return false; r.item = null; this.apply(r, m.it, to); return true;
+      }
+      case 'back': if (boss && r && r.local && RIVAL[m.it] && r.alive && !r.done) { r.item ||= m.it; this.on('nouse', { r, it: m.it }); } return false;
+      case 'swap': {
+        const to = this.racers.find((q) => q.i === m.w), fine = (q) => Array.isArray(q) && q.length === 6 && num(q[0], -10, Math.min(this.finish, this.reach(this.t + 1))) && int(q[1], 0, 2) && num(q[2], -1, 9) && num(q[3], -40, 14) && int(q[4], 0, 1) && num(q[5], 0, 100); if (!boss || !r || !to || r === to) return false;
+        if (m.x === 1) { r.item = null; to.shield = 1; this.parry(to); this.on('use', { r, it: 'swap', to }); } else if (fine(m.A) && fine(m.B) && num(m.t, 0, 1e5)) { r.item = null; this.trade(r, to, m.A, m.B, clamp(this.t - m.t, 0, 0.4)); } return false;
+      }
       case 'sab': if (this.host && from !== null && this.saboteur.i === from && has(COST, m.ty) && int(m.l, 0, 2)) this.command(m.ty, m.l, this.racers.find((q) => q.i === m.w)); return false;
-      case 'trap': { if (!boss || this.traps.length > 20 || !has(TRAPS, m.ty) || !int(m.id, TRAP_ID, TRAP_ID * 2) || !int(m.l, 0, 2) || !num(m.s, 0, this.reach(this.t + 1) + 150) || !num(m.b, 0, 1e5) || this.traps.some((p) => p.id === m.id)) return false; this.course.grow(m.s + 60); const w = m.ty === 'decouple' ? this.wagons.find((q) => q.id === m.w && q.lane === m.l) : null; if (m.ty === 'decouple' && !w) return false; this.cool[m.ty] = TRAPS[m.ty].cool; this.spring({ id: m.id, type: m.ty, lane: m.l, s: w ? w.s : m.s, len: w ? w.len : TRAPS[m.ty].len, wagon: w ? w.id : 0, born: m.b }); return false; }
+      case 'trap': { if (!boss || this.saboteur.none || this.traps.length > 20 || !has(TRAPS, m.ty) || !int(m.id, TRAP_ID, TRAP_ID * 2) || !int(m.l, 0, 2) || !num(m.s, 0, this.reach(this.t + 1) + 150) || !num(m.b, 0, 1e5) || this.traps.some((p) => p.id === m.id)) return false; this.course.grow(m.s + 60); const w = m.ty === 'decouple' ? this.wagons.find((q) => q.id === m.w && q.lane === m.l) : null; if (m.ty === 'decouple' && !w) return false; this.cool[m.ty] = TRAPS[m.ty].cool; this.spring({ id: m.id, type: m.ty, lane: m.l, s: w ? w.s : m.s, len: w ? w.len : TRAPS[m.ty].len, wagon: w ? w.id : 0, born: m.b }); return false; }
       case 'ai': if (boss) this.takeover(); return false;
       case 'over': { if (!boss || !Array.isArray(m.o) || !['runners', 'saboteur'].includes(m.w)) return false; m.o.slice(0, 6).forEach((a, k) => { const q = Array.isArray(a) && this.racers.find((x) => x.i === a[0]); if (!q) return; q.rank = k + 1; if (num(a[2], -50, 1e6) && !q.local) q.s = q.ns = a[2]; if (num(a[1], 0, 1e5) && !q.done) { q.done = q.alive = true; q.doneAt = a[1]; } else if (a[1] < 0 && !q.done) q.alive = false; }); this.end(m.w); return false; }
     }
