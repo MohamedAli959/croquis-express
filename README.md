@@ -66,3 +66,9 @@ L'appli accueille plusieurs couples, chacun dans son **espace** privé (données
   Chacun supprime ses propres publications et peut **signaler** un abus. Limites anti-spam (8 publications par heure et par couple).
 - **Admin** : « Modération du fil commun » dans 🛡️ Administration (signalements, suppression de n'importe quelle publication).
 - Les espaces privés (mots, souvenirs, lettres, position…) ne sont jamais partagés.
+
+## Dernier Debout (`/jeu/`)
+
+Jeu de course 3D, seul ou jusqu'à 6 avec un code. Fichiers : `jeu/` (page) et `api/jeu.js` (mise en relation des téléphones ; la course passe ensuite en direct entre eux, en WebRTC).
+Totalement séparé de « Nous Deux » : ses clés Redis commencent par `jeu:` et expirent après une heure.
+Si certains réseaux mobiles bloquent la connexion directe, un relais peut être ajouté avec `TURN_URLS`, `TURN_USERNAME` et `TURN_CREDENTIAL`.

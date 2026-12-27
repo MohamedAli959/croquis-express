@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Dernier Debout</title>
+<meta name="claude:search" content="Dernier Debout, jeu 3D de course-poursuite armée à trois voies, dans l'esprit d'un endless runner et d'un battle royale. On glisse le doigt pour esquiver, sauter et glisser, on ramasse des armes et on élimine quatre adversaires du jeu ou jusqu'à cinq amis avec un code de partie, avant que l'hélicoptère frappe le dernier. Ville en ruine au coucher du soleil, néons et explosions.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#120b10">
+<meta property="og:title" content="Dernier Debout"><meta property="og:description" content="Cours, tire, esquive. Le dernier est éliminé."><meta property="og:image" content="https://croquis-express.vercel.app/jeu/apercu.jpg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Saira+Stencil+One&display=swap">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+:root{color-scheme:dark;--ink:#fff3e6;--fire:#ff5a1f;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#120b10;color:var(--ink);font:500 18px/1.35 "Saira Condensed","Arial Narrow",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:700 20px/1 inherit;font-family:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid #ffd9a0;outline-offset:3px}
+.cta{font-size:28px;font-weight:800;min-height:64px;padding:0 44px;background:var(--fire);color:#1b0903;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}.cta:active{background:#ffa06b}
+.plain{min-height:48px;padding:0 20px;font-size:20px;text-shadow:0 1px 6px #000}
+h1,h2{font:400 clamp(58px,17vw,120px)/.86 "Saira Stencil One",Impact,sans-serif;margin:0;letter-spacing:-.01em;text-shadow:0 4px 30px rgba(18,6,4,.6)}h2{font-size:clamp(38px,11vw,84px)}p{margin:0}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;padding:calc(22px + var(--t)) calc(24px + var(--r)) calc(26px + var(--b)) calc(24px + var(--l));pointer-events:none}.screen>*{position:relative}.screen button{pointer-events:auto}
+[data-mode=lobby] #lobby,[data-mode=menu] #menu,[data-mode=end] #end,[data-mode=load] #menu{display:flex}
+#menu::before{content:"";position:absolute;inset:0;background:linear-gradient(#120b10b0,#120b1000 38%,#120b1000 55%,#120b10e0)}
+#menu .lead{max-width:22em;font-size:21px;margin-top:14px;text-shadow:0 1px 8px #000}#menu .foot{margin-top:auto;display:flex;flex-direction:column;align-items:flex-start;gap:16px}
+#moves{display:flex;gap:8px 22px;flex-wrap:wrap;margin:0;padding:0;list-style:none;font-size:18px;text-shadow:0 1px 6px #000}#moves svg{width:22px;height:22px;vertical-align:-5px;margin-right:6px}
+#record{color:#ffd0a6}[data-mode=load] #play,[data-mode=load] #moves{visibility:hidden}[data-mode=load] #record::before{content:"Construction de la ville…"}
+#end{background:linear-gradient(#120b1000,#120b10b8 45%,#120b10f2);justify-content:flex-end;gap:16px;align-items:flex-start}#end>p{font-size:21px;max-width:24em}
+#stats{display:grid;grid-template-columns:repeat(3,auto);gap:26px;line-height:1.1}#stats b{display:block;font-size:38px;font-weight:800}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#hud{position:fixed;inset:0;pointer-events:none;display:none;text-shadow:0 2px 8px rgba(0,0,0,.75)}[data-mode=play] #hud{display:block}#hud button{pointer-events:auto}
+#dots{position:absolute;left:calc(20px + var(--l));right:calc(20px + var(--r));top:calc(14px + var(--t));height:4px;background:rgba(255,243,230,.28);border-radius:2px;margin:0 9px}#dots i{position:absolute;top:-7px;width:18px;height:18px;margin-left:-9px;border-radius:50%;border:3px solid #170d10}#dots i.me{z-index:2;width:24px;height:24px;top:-10px;margin-left:-12px;border-color:#fff3e6}
+#rank{position:absolute;left:calc(20px + var(--l));top:calc(34px + var(--t));line-height:.9}#pos{font-size:76px;font-weight:800}#pos small{font-size:30px}#of{display:block;font-size:20px;margin-top:4px}
+#clock{position:absolute;left:50%;top:calc(38px + var(--t));transform:translateX(-50%);text-align:center;line-height:1}#clock b{display:block;font-size:46px;font-weight:800;font-variant-numeric:tabular-nums}#clock.hot b{font-size:60px;color:#fff;background:#d3230f;padding:0 14px;margin-top:4px;text-shadow:none}
+#tools{position:absolute;right:calc(12px + var(--r));top:calc(32px + var(--t));display:flex}.ico{width:46px;height:46px;display:grid;place-items:center;filter:drop-shadow(0 2px 4px #000)}.ico svg{width:26px;height:26px}#mute .off,#mute[aria-pressed=true] .on{display:none}#mute[aria-pressed=true] .off{display:inline}
+#feed{position:absolute;left:calc(20px + var(--l));top:calc(148px + var(--t));font-size:18px}#feed p{padding:2px 0}#feed .mine{font-weight:700;font-size:21px}
+#fire{position:absolute;right:calc(20px + var(--r));bottom:calc(30px + var(--b));width:104px;height:104px;border-radius:50%;background:rgba(23,13,16,.62);border:4px solid var(--fire);display:grid;place-items:center;transition:transform .12s}#fire svg{width:58px;height:58px}#fire:active{transform:scale(.92)}#fire:disabled{border-color:rgba(255,243,230,.3);opacity:.6}#fire:not(:disabled){background:var(--fire);color:#1b0903;border-color:#ffe0c4}#itemName{position:absolute;right:calc(20px + var(--r));bottom:calc(6px + var(--b));width:104px;text-align:center;font-size:18px;font-weight:700}
+#gauge{position:absolute;left:calc(20px + var(--l));bottom:calc(14px + var(--b));width:min(44vw,220px)}#gauge div{height:8px;background:rgba(255,243,230,.25);margin-top:4px}#bar{display:block;height:100%;background:#ffb52e;transform:scaleX(0);transform-origin:left}
+#big{position:fixed;left:0;right:0;top:34%;text-align:center;font:400 clamp(60px,20vw,150px)/1 "Saira Stencil One",Impact,sans-serif;opacity:0;pointer-events:none;text-shadow:0 4px 26px rgba(0,0,0,.6)}#big.show{animation:pop 1.1s both}#big.go{color:#ffb52e}@keyframes pop{0%{opacity:0;transform:scale(1.7)}14%,70%{opacity:1;transform:none}100%{opacity:0;transform:scale(.94)}}
+#danger{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:30px;font-weight:800;color:#fff}#hint{position:absolute;left:16px;right:16px;bottom:calc(158px + var(--b));text-align:center;font-size:22px;font-weight:700}
+#hud::before{content:"";position:absolute;left:0;right:0;top:0;height:calc(210px + var(--t));background:linear-gradient(#170d10a8,#170d1000)}
+.alt{font-size:24px;min-height:56px;padding:0 30px;background:#fff3e6;color:#1b0903;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%)}button:disabled{opacity:.45}
+#lobby{background:#1c1114e8;gap:16px;align-items:flex-start;justify-content:center}#lobby>*{width:100%;max-width:440px}#lobby h2{font-size:clamp(38px,10vw,56px)}
+#door,#room{display:grid;gap:14px;justify-items:start}label.f{display:grid;gap:4px;width:100%}input[type=text]{font:700 24px/1.2 "Saira Condensed",sans-serif;height:54px;width:100%;padding:0 14px;color:#1b0903;background:#fff3e6;border:0;border-radius:4px;-webkit-user-select:text;user-select:text}#code{text-transform:uppercase;letter-spacing:.2em}
+.or{display:grid;grid-template-columns:1fr auto;gap:10px;width:100%;align-items:end;border-top:1px solid #fff3e640;padding-top:16px;margin-top:4px}
+#roomCode{font-size:76px;font-weight:800;letter-spacing:.12em;line-height:1;color:#ffb52e}#players{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:22px;font-weight:700}#players i{display:inline-block;width:18px;height:18px;border-radius:50%;margin-right:10px;vertical-align:-2px}
+#botsRow{display:flex;align-items:center;gap:10px;min-height:44px}#botsRow input{width:24px;height:24px;accent-color:var(--fire);margin:0}#netMsg{min-height:1.4em;color:#ffd0a6}
+#board{margin:0;padding-left:1.2em;font-size:22px;columns:2;column-gap:30px}#spect,#silence{position:absolute;left:0;right:0;top:calc(150px + var(--t));text-align:center;font-size:22px;font-weight:700}#silence{top:46%}
+#pause{position:fixed;inset:0;background:#120b10d9;display:grid;place-content:center;justify-items:center;gap:18px}
+@media(max-height:520px){#lobby{justify-content:flex-start;gap:8px}#lobby>*{max-width:none}#lobby h2{font-size:32px}#door{grid-template-columns:1fr 1fr;align-items:end}.or{border:0;padding:0;grid-column:1/-1}#room{grid-template-columns:auto 1fr;gap:6px 30px}#roomCode{font-size:50px}#end{gap:8px}#end h2{font-size:44px}#hint{bottom:24px}h1{font-size:64px}#menu .lead{font-size:18px;margin-top:8px}#menu .foot{gap:10px}#feed{top:calc(120px + var(--t))}#fire,#itemName{width:88px}#fire{height:88px}#big{font-size:80px}}
+@media(prefers-reduced-motion:reduce){#big.show{animation:none;opacity:1}}
+</style></head>
+<body data-mode="load">
+<canvas id="view" aria-label="Course en 3D"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-none" viewBox="0 0 48 48"><path d="M8 16 24 8l16 8v17L24 41 8 33zM8 16l16 8 16-8M24 24v17" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></symbol>
+<symbol id="i-gun" viewBox="0 0 48 48"><path d="M3 19h27v-4h3v4h12v4H33v5h-6l-2 11h-7l2-11h-5L9 34H3zM17 12h9v5h-9z" fill="currentColor"/></symbol>
+<symbol id="i-rocket" viewBox="0 0 48 48"><path d="M43 5c-10 0-18 5-24 13l-9 1-5 8 9 1 6 6 1 9 8-5 1-9C38 23 43 15 43 5zM12 34c-4 1-6 5-7 9 4-1 8-3 9-7z" fill="currentColor"/><circle cx="31" cy="17" r="4" fill="#ff5a1f"/></symbol>
+<symbol id="i-mine" viewBox="0 0 48 48"><path d="M22 4h4v8h-4zM4 30h40l-4 9H8zM10 27c1-8 7-13 14-13s13 5 14 13z" fill="currentColor"/><circle cx="24" cy="21" r="3.5" fill="#ff5a1f"/></symbol>
+<symbol id="i-shield" viewBox="0 0 48 48"><path d="M24 4 41 10v13c0 10-7 17-17 21C14 40 7 33 7 23V10z" fill="currentColor"/><path d="M24 11v26c-6-3-11-8-11-15v-7z" fill="#ff5a1f" opacity=".55"/></symbol>
+<symbol id="i-turbo" viewBox="0 0 48 48"><path d="M27 3 9 27h12l-3 18 20-26H26z" fill="currentColor"/></symbol></defs></svg>
+
+<section class="screen" id="menu"><h1>Dernier<br>Debout</h1><p class="lead">Cours, tire, esquive. Toutes les 22 secondes, l’hélico élimine le dernier.</p>
+<div class="foot"><ul id="moves"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M7 6l-5 6 5 6M17 6l5 6-5 6M2 12h20"/></svg>changer de voie</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 8l6-6 6 6M12 2v20"/></svg>sauter</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 16l6 6 6-6M12 2v20"/></svg>glisser</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/></svg>toucher pour tirer</li></ul>
+<div class="row"><button class="cta" id="play">Jouer</button><button class="alt" id="friends">Avec mes potes</button></div><p id="record"></p></div></section>
+
+<section class="screen" id="lobby"><h2>Avec mes potes</h2>
+<div id="door"><label class="f">Ton prénom<input type="text" id="name" maxlength="12" autocomplete="nickname" enterkeyhint="done"></label><button class="cta" id="create">Créer une partie</button>
+<div class="or"><label class="f">Code reçu<input type="text" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"></label><button class="alt" id="join">Rejoindre</button></div><button class="plain" id="backMenu">Retour</button></div>
+<div id="room" hidden><div>Code de la partie<div id="roomCode"></div></div><button class="alt" id="invite">Inviter</button><ul id="players"></ul><label id="botsRow"><input type="checkbox" id="bots" checked>Compléter avec des adversaires du jeu</label><button class="cta" id="launch">Lancer la course</button><p id="waitGo">L’hôte va lancer la course…</p><button class="plain" id="leaveRoom">Quitter le salon</button></div>
+<p id="netMsg" role="status"></p></section>
+<section id="hud"><div id="dots"></div><div id="rank"><span id="pos"><span>1</span><small>er</small></span><span id="of"></span></div><div id="clock">Frappe dans<b id="time">22</b></div>
+<div id="tools"><button class="ico" id="mute" aria-label="Couper le son"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 9v6h4l6 5V4L7 9z" fill="currentColor"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 5.5a9 9 0 0 1 0 13"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button><button class="ico" id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button></div>
+<div id="feed" aria-live="polite"></div><p id="spect" hidden>Tu regardes <span id="spectName"></span></p><p id="silence" hidden>Connexion lente avec l’hôte…</p><p id="danger" hidden>Tu es dernier, fonce !</p><p id="hint" hidden>Glisse le doigt pour esquiver</p>
+<div id="gauge">Turbo <span id="coins">0/30</span><div><span id="bar"></span></div></div><button id="fire" disabled aria-label="Utiliser l’arme"><svg><use href="#i-none"/></svg></button><span id="itemName">Vide</span></section>
+<div id="big" aria-live="assertive"></div>
+<section class="screen" id="end"><h2 id="endTitle"></h2><p id="endText"></p><ol id="board" hidden></ol><p id="waitHost" hidden>L’hôte peut relancer une course.</p><div id="stats"></div><div class="row"><button class="cta" id="again">Rejouer</button><button class="plain" id="home">Menu</button></div></section>
+<section id="pause" hidden><h2 id="pauseTitle">Pause</h2><button class="cta" id="resume">Reprendre</button><button class="plain" id="quit">Quitter la partie</button></section>
+<script>addEventListener('error',e=>{if(document.body.dataset.mode==='load'&&(e.message||e.target.tagName==='SCRIPT'))document.getElementById('record').textContent='Le jeu n’a pas pu démarrer sur ce navigateur ('+(e.message||'chargement')+').'},true);</script>
+<script type="module" src="js/main.js"></script>
+</body></html>
