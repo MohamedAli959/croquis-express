@@ -2,28 +2,32 @@
 // Four cities of 2000 m, each from day to night. Scenery = instanced kits (world.glb + one city_*.glb per city),
 // all drawn with ONE material that reads a 32-layer texture array. No light per lamp: a small light map follows the camera.
 import * as THREE from 'three';
-import { CITY, CITIES, cityAt } from './course.js';
+import * as Course from './course.js';
+const { CITY, CITIES, cityAt } = Course;
+// what the runners ride on, hence the ground: first km of a city tram, second km by city
+const hourAt = Course.hourAt || ((s) => { const x = ((s % 3000) + 3000) % 3000; return x < 1200 ? x * 0.75 : x < 1350 ? 900 + (x - 1200) : x < 2700 ? 1050 + ((x - 1350) * 800) / 1350 : 1850 + (x - 2700) * 0.5; });
+const stageAt = Course.stageAt || ((s, seed = 0) => { const { kind, u } = cityAt(s, seed), i = Math.max(0, Math.floor(s / 1000)); return { kind: u < 1000 ? 'tram' : kind === 'port' ? 'boat' : kind === 'medina' ? 'bus' : kind === 'neon' ? 'train' : seed % 2 ? 'train' : 'boat', i, u: s - i * 1000 }; });
 
 const DIR = 'assets/world/';
 /* ---------- the day of a city: u = metres since its gate ---------- */
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function lightAt(u) {
-  const day = 1 - sm(700, 1130, u) + sm(1915, 2000, u), night = sm(1080, 1330, u) * (1 - sm(1850, 1950, u));
+  const day = 1 - sm(650, 960, u) + sm(1925, 2000, u), night = sm(930, 1090, u) * (1 - sm(1840, 1935, u));
   return { day, dusk: Math.max(0, 1 - day - night), night };
 }
-const lampsAt = (u) => sm(960, 1300, u) * (1 - sm(1870, 1990, u));      // 0..1: share of the lamps and windows that are lit
+const lampsAt = (u) => sm(790, 1040, u) * (1 - sm(1870, 1985, u));      // 0..1: share of the lamps and windows that are lit
 // sun: [azimuth, elevation] in degrees, 0 = ahead, 90 = right. The power is 0 when the sun hands over to the moon.
 const SKY = [
   { u: 0, sun: [143, 31], col: [1, .775, .53], pow: 9.6, env: 1.15, hemi: 0, hs: [.4, .5, .8], hg: [.3, .24, .2], haze: [.60, .685, .80], top: [.16, .33, .72], hor: [.62, .72, .86], cloud: [1.5, 1.45, 1.4], photo: 1, star: 0, fog: .0035, exp: .9 },
-  { u: 700 },
-  { u: 900, sun: [128, 17], col: [1, .60, .28], pow: 9.0, env: 1.0, hemi: .15, hs: [.7, .5, .5], hg: [.4, .3, .2], haze: [.80, .50, .30], top: [.15, .25, .58], hor: [1.0, .52, .20], cloud: [1.9, 1.05, .62], photo: .22, star: 0, fog: .0036, exp: .92 },
-  { u: 1060, sun: [118, 8], col: [1, .40, .18], pow: 5.0, env: .62, hemi: .6, hs: [.66, .46, .66], hg: [.36, .24, .24], haze: [.58, .30, .30], top: [.10, .13, .40], hor: [.95, .36, .20], cloud: [1.25, .48, .42], photo: 0, star: 0, fog: .0036, exp: 1.0 },
-  { u: 1180, sun: [112, 5], col: [1, .4, .3], pow: 0, env: .42, hemi: 1.55, hs: [.42, .42, .80], hg: [.30, .24, .28], haze: [.30, .25, .42], top: [.06, .09, .28], hor: [.42, .28, .46], cloud: [.42, .26, .40], photo: 0, star: .25, fog: .0035, exp: 1.08 },
-  { u: 1181, sun: [-52, 46], col: [.58, .70, 1] },
-  { u: 1330, pow: 2.3, env: .24, hemi: 1.25, hs: [.34, .44, .86], hg: [.30, .25, .27], haze: [.125, .14, .26], top: [.018, .032, .115], hor: [.17, .17, .31], cloud: [.15, .14, .25], photo: 0, star: 1, fog: .0034, exp: 1.12 },
+  { u: 650 },
+  { u: 780, sun: [128, 17], col: [1, .60, .28], pow: 9.0, env: 1.0, hemi: .15, hs: [.7, .5, .5], hg: [.4, .3, .2], haze: [.80, .50, .30], top: [.15, .25, .58], hor: [1.0, .52, .20], cloud: [1.9, 1.05, .62], photo: .22, star: 0, fog: .0036, exp: .92 },
+  { u: 900, sun: [118, 8], col: [1, .40, .18], pow: 5.0, env: .62, hemi: .6, hs: [.66, .46, .66], hg: [.36, .24, .24], haze: [.58, .30, .30], top: [.10, .13, .40], hor: [.95, .36, .20], cloud: [1.25, .48, .42], photo: 0, star: 0, fog: .0036, exp: 1.0 },
+  { u: 985, sun: [112, 5], col: [1, .4, .3], pow: 0, env: .30, hemi: .95, hs: [.38, .38, .78], hg: [.28, .22, .28], haze: [.22, .17, .32], top: [.04, .06, .22], hor: [.40, .22, .38], cloud: [.36, .2, .32], photo: 0, star: .3, fog: .0036, exp: 1.08 },
+  { u: 986, sun: [-52, 46], col: [.50, .66, 1] },
+  { u: 1090, pow: .55, env: .045, hemi: .16, hs: [.30, .42, .90], hg: [.22, .2, .24], haze: [.010, .014, .032], top: [.0015, .003, .011], hor: [.016, .022, .050], cloud: [.012, .014, .028], photo: 0, star: 1, fog: .0040, exp: 1.15 },
   { u: 1840 },
-  { u: 1915, sun: [-52, 46], col: [.58, .70, 1], pow: 0, env: .4, hemi: 1.1, hs: [.5, .5, .8], hg: [.36, .28, .28], haze: [.50, .42, .52], top: [.12, .18, .42], hor: [.85, .55, .50], cloud: [1.0, .6, .55], photo: .1, star: .1, exp: 1.05 },
-  { u: 1916, sun: [150, 14], col: [1, .66, .42] }, { u: 2000 },
+  { u: 1905, sun: [-52, 46], col: [.50, .66, 1], pow: 0, env: .35, hemi: .9, hs: [.5, .5, .8], hg: [.36, .28, .28], haze: [.44, .34, .42], top: [.10, .15, .38], hor: [.90, .50, .42], cloud: [1.0, .56, .50], photo: .08, star: .1, fog: .0036, exp: 1.05 },
+  { u: 1906, sun: [150, 12], col: [1, .62, .36] }, { u: 2000 },
 ];
 { const first = SKY[0]; SKY[SKY.length - 1] = { ...first, u: 2000 }; for (let i = 1; i < SKY.length; i++) SKY[i] = { ...SKY[i - 1], ...SKY[i] }; }
 const mixv = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
@@ -68,11 +72,15 @@ const PAL = [[0.045, 0.047, 0.05], [0.62, 0.61, 0.57], [0.25, 0.01, 0.01], [0.25
 const ROUGH = [0.55, 0.7, 0.3, 0.3, 0.3, 0.3, 0.7, 0.6, 0.42, 0.12, 0.9];
 const VARY = `varying vec2 vUvM; varying vec4 vDat; varying vec3 vWp; varying vec3 vTint; varying float vRnd;`;
 /* Light map of the lamps: 128 x 256 texels of 1 m on the ground, repeating along the track; sampled by every material that asks for it */
-const GLOW = `uniform sampler2D uGlow; vec3 lampAt(vec3 p){ if (abs(p.x) > 63.) return vec3(0.); vec3 g = texture2D(uGlow, vec2(p.x / 128. + .5, -p.z / 256.)).rgb; return g * g * 5. * smoothstep(13., 2., p.y); }`;
+// plus a warm glow around the runner (uRun: position, strength), stretched ahead
+const GLOW = `uniform sampler2D uGlow; uniform vec4 uRun; vec3 lampAt(vec3 p){
+  vec3 g = abs(p.x) > 63. ? vec3(0.) : texture2D(uGlow, vec2(p.x / 128. + .5, -p.z / 256.)).rgb; g = g * g * (5. + 2.6 * uRun.w) * smoothstep(14., 3., p.y);
+  if (uRun.w > .01) { vec3 d = p - uRun.xyz; d.z *= d.z < 0. ? .42 : 1.1; float k = max(0., 1. - dot(d, d) / 81.); g += vec3(1., .74, .48) * (k * k * .95 * uRun.w); }
+  return g; }`;
 function lampLit(U, m) { // adds the lamps to a standard material (tracks, trams, cars...)
   if (m.userData.lampLit) return m; m.userData.lampLit = true; const before = m.onBeforeCompile, key = m.customProgramCacheKey.call(m);
   m.onBeforeCompile = (s, r) => {
-    before.call(m, s, r); s.uniforms.uGlow = U.uGlow;
+    before.call(m, s, r); s.uniforms.uGlow = U.uGlow; s.uniforms.uRun = U.uRun;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp;').replace('#include <project_vertex>', `#include <project_vertex>
       vec4 gq = vec4(transformed, 1.);
       #ifdef USE_INSTANCING
@@ -162,15 +170,32 @@ function leafMaterial(U, map, alphaMap) {
   const wind = `float ph = instanceMatrix[3].x + instanceMatrix[3].z; transformed.xz += vec2(sin(uTime.x * 1.7 + ph + position.y * .8), cos(uTime.x * 1.3 + ph + position.x)) * .012 * max(0., position.y);`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aData; uniform vec4 uTime; varying vec2 vLeaf;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvLeaf = aData.xy; ${wind}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLeaf; uniform vec3 uSunV; uniform vec4 uNight;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aData; uniform vec4 uTime; varying vec2 vLeaf; varying vec3 vGp;').replace('#include <project_vertex>', '#include <project_vertex>\nvGp = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvLeaf = aData.xy; ${wind}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLeaf; uniform vec3 uSunV; uniform vec4 uNight; varying vec3 vGp; ' + GLOW)
       .replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(.60, .68, .60), vec3(.70, .70, .54), vLeaf.y);`)
       .replace('#include <alphamap_fragment>', `vec2 tx = vMapUv * 1024.; float lod = .5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx))) + 1e-5); diffuseColor.a = texture2D(alphaMap, vAlphaMapUv).g * (1. + max(0., lod) * .10); vec3 fN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(.12, .42, abs(dot(fN, normalize(vViewPosition))));`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= vLeaf.x; reflectedLight.directDiffuse *= .35 + .65 * vLeaf.x; reflectedLight.indirectSpecular *= .35 * vLeaf.x; reflectedLight.directSpecular *= .5 * vLeaf.x;
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.62, .74, .22) * (.35 + .65 * vLeaf.x) * (.6 + .65 * max(0., -dot(normal, uSunV))) * uNight.y;`);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.62, .74, .22) * (.35 + .65 * vLeaf.x) * (.6 + .65 * max(0., -dot(normal, uSunV))) * uNight.y + diffuseColor.rgb * lampAt(vGp) * .8 * vLeaf.x;`);
   };
   return m;
+}
+
+function waterMaterial(U) { // dark moving water: sky reflections by day, lamp streaks by night, floes where the town is snowy
+  const m = new THREE.MeshStandardMaterial({ color: 0x1c5560, roughness: 0.13, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp;').replace('#include <project_vertex>', '#include <project_vertex>\nvGp = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vGp; uniform sampler2D uNoise; uniform vec4 uTime, uTown, uNight; float ice; ${GLOW}
+      float wv(vec2 p){ return texture2D(uNoise, p * .16 + uTime.x * vec2(.017, .024)).r + texture2D(uNoise, p * .37 - uTime.x * vec2(.031, .013)).g * .6; }`)
+      .replace('#include <map_fragment>', `vec4 tx = texture2D(uNoise, vGp.xz * .045 + uTime.x * .0012); ice = (-vGp.z > uTown.x ? uTown.z : uTown.y) == 30. ? smoothstep(.545, .56, tx.r * .6 + tx.g * .4) : 0.;
+        diffuseColor.rgb *= .75 + .6 * tx.b; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .86, .90), ice);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .85, ice);')
+      .replace('#include <normal_fragment_maps>', `{ float e = .3, h = wv(vGp.xz), k = (1. - ice) * mix(.20, .10, uNight.z) / (1. + vViewPosition.z * .05); vec3 wn = normalize(vec3((h - wv(vGp.xz + vec2(e, 0.))) / e * k, 1., (h - wv(vGp.xz + vec2(0., e))) / e * k)); normal = normalize((viewMatrix * vec4(wn, 0.)).xyz); }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { vec3 wn = (vec4(normal, 0.) * viewMatrix).xyz; vec3 q = vGp + vec3(wn.x * 9., 0., wn.z * 12. - 4.); reflectedLight.indirectDiffuse += diffuseColor.rgb * lampAt(vGp); reflectedLight.indirectSpecular += lampAt(q) * .16 * (1. - ice); }`);
+  };
+  m.userData.lampLit = true; return m;
 }
 
 /* ---------- small mesh builder for the crossings (same vertex layout as world.glb) ---------- */
@@ -261,23 +286,32 @@ export const LIVERY = { // tram body colours
   port: ['#1f7a78', '#e8dcc0', '#d9603f', '#3e6fa3', '#e9a23b'], medina: ['#c8552f', '#f0e3c6', '#1c7f86', '#d99a2b', '#7d2f3b'],
   neon: ['#2b2f4a', '#8e44c9', '#12a5a8', '#e6457e', '#d9dde3'], nord: ['#8c2b24', '#2c5561', '#e6dfcf', '#c98a22', '#3d6b4c'],
 };
+// line-side things that do not belong to a stage
+const OUT = { tram: ['trough', 'sleepers', 'rails', 'relay', 'signal', 'board_km'], bus: [], boat: [], train: [] };
 class Layout {
-  constructor(seed, kind = 'port') { this.seed = seed; this.D = TOWN[kind]; this.items = []; this.decals = []; }
-  put(kind, x, y, s, ry = 0, tint = null, sc = 1, sy = sc) { if (this.D.no.includes(kind)) return; this.items.push({ kind, x, y, s, ry, tint, sc, sy }); }
+  constructor(seed, kind = 'port', stage = 'tram') { this.kind = kind; this.stage = stage; this.seed = seed; this.D = TOWN[kind]; this.items = []; this.decals = []; }
+  put(kind, x, y, s, ry = 0, tint = null, sc = 1, sy = sc) { if (this.D.no.includes(kind) || OUT[this.stage].includes(kind)) return; this.items.push({ kind, x, y, s, ry, tint, sc, sy }); }
   // decal on a wall (tilt leans it back) or on the ground (flat)
   decal(cell, x, y, s, w, h, ry, flat = false, tilt = 0) { this.decals.push({ cell, x, y, s, w, h, ry, flat, tilt }); }
   house(r, kind, side, x, y, s, ry) { const own = kind === 'shed' || kind === 'ware' || kind === 'office' ? TINT.shed : kind === 'crane' ? ['#c8553d', '#2f7f86', '#d9a441'] : this.D.wall; this.put(kind, side * x, y, s, ry ?? (side < 0 ? 0 : Math.PI), r.pick(own)); }
   tree(r, x, y, s, k) { if (!k || this.D.trees !== TREES) k = r.pick(this.D.trees); const c = r(0.8, 1.2), t = r(6.28); this.put(k, x, y, s, t, null, c); this.put(k + '_leaf', x, y, s, t, null, c); }
   /* line-side scenery of one side between two streets, metres a..b */
   side(a, b, side, idx) {
-    const { low, mid: town, high, shed, walls, fences, art, sky, skyN } = this.D; if (b - a < 8) return;
+    const { low, mid: town, high, shed, walls, fences, art, sky, skyN } = this.D; if (b - a < 8) return; if (this.stage === 'boat') return this.quay(a, b, side, idx); if (this.stage === 'bus') return this.avenue(a, b, side, idx);
+    const train = this.stage === 'train';
     const r = rng(this.seed * 31 + idx * 17 + (side > 0 ? 5 : 2)), face = side < 0 ? 0 : Math.PI, sunny = side > 0; let s = a, last = '';
     while (s < b - 6) {
-      let zone; do zone = r.pick(sunny ? ['yard', 'green', 'wall', 'halt', 'green', 'yard', 'tight'] : ['yard', 'wall', 'tight', 'halt', 'wall', 'green', 'tight']); while (zone === last); last = zone;
+      let zone; do zone = r.pick(train ? ['siding', 'yard', 'siding', 'tight', 'wall'] : sunny ? ['yard', 'green', 'wall', 'halt', 'green', 'yard', 'tight'] : ['yard', 'wall', 'tight', 'halt', 'wall', 'green', 'tight']); while (zone === last); last = zone;
       const n = Math.min(Math.ceil((b - s) / 12), zone === 'halt' ? 4 : 3 + Math.floor(r(3))), e = Math.min(b, s + n * 12), mid = (i) => s + 6 + i * 12, full = Math.floor((e - s) / 12);
       const row = (x, y, kinds, gap = 1.5, from = s, to = e) => { let q = from + r(0, 3); while (true) { const k = r.pick(kinds), w = HOUSE[k][0]; if (q + w > to) { const f = kinds.find((m) => q + HOUSE[m][0] <= to); if (!f) break; this.house(r, f, side, x + r(0, 1.2), y, q + HOUSE[f][0] / 2); break; } this.house(r, k, side, x + r(0, 1.5), y, q + w / 2); q += w + r(gap * 0.4, gap * 2); } };
       for (let i = 0; i < full; i++) if (zone !== 'halt') { this.put('trough', side * 6.95, GROUND_Y, mid(i), face); if ((i + (side > 0 ? 1 : 0)) % 2 === 0) this.put('lamp', side * 8.3, GROUND_Y, mid(i) - 5.6, face); }
-      if (zone === 'wall') {
+      if (zone === 'siding') { // goods wagons waiting on a second track
+        for (let i = 0; i < full; i++) {
+          this.put('siding', side * 10.3, 0, mid(i)); if (r() < 0.72) this.put('boxcar', side * 10.3, 0, mid(i), 0, r.pick(['#7a4a35', '#4d5f58', '#8a7a55', '#5a6272', '#93503a']));
+          this.put('fence', side * 13, GROUND_Y, mid(i), face, r.pick(TINT.metal)); if (i % 2) this.put('lamp', side * 13.6, GROUND_Y, mid(i), face); if (r() < 0.3) this.put('cabinet', side * 8.1, GROUND_Y, mid(i) + 6, face, '#6a6f73');
+        }
+        this.put('signal', side * 7.7, GROUND_Y, s + 3, 0); row(15.5, GROUND_Y, sunny ? low : town, 3);
+      } else if (zone === 'wall') {
         const k = r.pick(walls), h = k === 'wall_board' ? 3.0 : 3.4, x = 8.6;
         for (let i = 0; i < full; i++) {
           this.put(k, side * x, GROUND_Y, mid(i), face);
@@ -316,15 +350,43 @@ class Layout {
     for (let q = a + r2(5, 15); q < b - 10; q += r2(24, 34)) { this.house(r2, r2.pick(high), side, sunny ? r2(46, 56) : r2(38, 50), GROUND_Y, q); if (r2() < skyN) this.house(r2, sky, side, sky === 'crane' ? r2(62, 90) : r2(68, 125), GROUND_Y - r2(0, 14), q + 8); }
     if (idx % 2 && side < 0 && b - a > 90) this.put('foot', 0, GROUND_Y, Math.round((a + (b - a) * r(0.45, 0.6)) / 48) * 48 + 24, 0, '#5c7568', 1, 1.32);
   }
+  /* a closed row of houses from a to b at distance x */
+  terrace(r, side, x, a, b, kinds, gap) { let q = a + r(0, 2); while (true) { let k = r.pick(kinds); if (q + HOUSE[k][0] > b) k = kinds.find((m) => q + HOUSE[m][0] <= b); if (!k) break; this.house(r, k, side, x + r(0, 0.8), GROUND_Y + 0.3, q + HOUSE[k][0] / 2); q += HOUSE[k][0] + r(gap * 0.3, gap * 1.7); } }
+  skyline(a, b, side, idx) { const r = rng(this.seed * 37 + idx * 19 + (side > 0 ? 3 : 1)), { high, sky, skyN } = this.D; for (let q = a + r(5, 15); q < b - 10; q += r(26, 36)) { this.house(r, r.pick(high), side, r(38, 50), GROUND_Y, q); if (r() < skyN) this.house(r, sky, side, sky === 'crane' ? r(62, 90) : r(68, 125), GROUND_Y, q + 8); } }
+  /* canal: a street of houses on the left, the open harbour basin on the right (harbour towns only) */
+  quay(a, b, side, idx) {
+    const r = rng(this.seed * 41 + idx * 23 + (side > 0 ? 5 : 2)), { low, mid } = this.D, face = side < 0 ? 0 : Math.PI, open = side > 0 && (this.kind === 'port' || this.kind === 'nord'), boats = this.D.wall;
+    for (let s = a + 6 + (side > 0 ? 12 : 0); s < b - 2; s += 24) { this.put('lamp', side * 9.1, 0.1, s, face); if (r() < 0.5) this.put('crates', side * 8.4, 0.1, s + r(5, 14), r(-0.2, 0.2), r.pick(TINT.skip)); }
+    if (!open) {
+      this.terrace(r, side, 11.6, a, b, [...mid, ...low], 1.2); this.skyline(a, b, side, idx);
+      for (let s = a + 14; s < b - 6; s += 24) if (r() < 0.55) this.tree(r, side * 9.3, 0, s, 'tree3'); return;
+    }
+    this.basin = [a, b];
+    for (let s = a + r(3, 9), i = 0; s < b - 6; s += r(8, 13), i++) { const x = r(11.6, 13); if (r() < 0.45) this.put('smack', x + 0.6, -0.3, s, r() < 0.5 ? 0 : Math.PI, r.pick(boats)); else { this.put('dinghy', x, -0.3, s, r(-0.12, 0.12), r.pick(boats)); if (r() < 0.6) this.put('dinghy', x + 2.4, -0.3, s + 0.6, r(-0.15, 0.15), r.pick(boats)); } if (i % 4 === 2) this.put('pier', 9.7, 0.1, s + 5.2, 0); }
+    for (let s = a + r(6, 26); s < b - 12; s += r(74, 104)) if (this.kind === 'port') { this.put('caisson', 27, 0, s); this.put('crane', 27, 0.5, s, r() < 0.5 ? 0 : Math.PI, r.pick(['#c8553d', '#2f7f86', '#d9a441'])); } else for (let i = 0; i < 2; i++) this.put('smack', r(22, 30), -0.3, s + i * 14, r(6.28), r.pick(boats));
+    if (idx % 2 === 0) { this.put('lighthouse', 43, 0, (a + b) / 2 + r(-15, 15), Math.PI, '#c23b2e'); this.items[this.items.length - 1].glow = [0, 23.8, 0, 0, 1, 0.85, 0.55, 3.2]; }
+    for (let i = 0; i < 3; i++) this.put('smack', r(18, 56), -0.3, r(a + 8, b - 8), r(6.28), r.pick(boats));
+    if (b - a > 90) this.boat = { x: 36, a: a + 14, b: b - 14, v: -5 };
+    const r2 = rng(this.seed * 43 + idx); this.terrace(r2, side, 66, a, b, [...low, ...mid], 2); for (let s = a + 9; s < b; s += 27) this.put('lamp', 64, 0, s, Math.PI);
+  }
+  /* avenue: shops, trees in line, bus stops */
+  avenue(a, b, side, idx) {
+    const r = rng(this.seed * 47 + idx * 29 + (side > 0 ? 5 : 2)), { low, mid } = this.D, face = side < 0 ? 0 : Math.PI;
+    for (let s = a + 5 + (side > 0 ? 12 : 0), i = 0; s < b - 2; s += 24, i++) {
+      this.put('lamp', side * 6.5, 0.13, s, face); this.tree(r, side * 8.6, 0.05, s + 6, 'tree1'); this.tree(r, side * 8.6, 0.05, s + 18, 'tree3');
+      if (i % 3 === 1 && s + 12 < b) this.put('busstop', side * 7.4, 0.13, s + 12, face); else for (let j = 0; j < 4; j++) this.put('bollard', side * 6.1, 0.13, s + 8.5 + j * 2.2);
+    }
+    this.terrace(r, side, 11.2, a, b, [...mid, ...low], 0.8); this.skyline(a, b, side, idx);
+  }
   /* furniture and buildings of one crossing */
-  street(c, idx) {
+  street(c, idx, wet = [false, false]) { // wet: harbour basin before / after, on the right
     const { low, mid, high } = this.D, r = rng(this.seed * 13 + idx * 101 + 7), s0 = c.s, s1 = c.s + c.len, P = 0.13;
     const near = Math.min(...c.roads.map((q) => q.s)) - 1.7, far = Math.max(...c.roads.map((q) => q.s)) + 1.7;
     for (const q of [-1, 1]) {
       const f = q < 0 ? 0 : Math.PI;
       // far side: facades that look at the runner; near side: backs that frame the street
-      for (const [s, x0, kinds] of [[s1 + 1.5, 15, [...mid, ...low, high[0]]]]) { let x = x0 + r(0, 2); while (x < REACH) { const k = r.pick(kinds), w = HOUSE[k][0]; this.house(r, k, 1, q * (x + w / 2), GROUND_Y + 0.3, s + r(0, 0.8), -Math.PI / 2); this.items[this.items.length - 1].x = q * (x + w / 2); x += w + r(0.2, 3); } }
-      { let x = 34 + r(0, 6); while (x < REACH) { const k = r.pick(mid), w = HOUSE[k][0]; this.house(r, k, 1, x + w / 2, GROUND_Y, s0 - 17, -Math.PI / 2); this.items[this.items.length - 1].x = q * (x + w / 2); x += w + r(0.5, 4); } }
+      if (q < 0 || !wet[1]) for (const [s, x0, kinds] of [[s1 + 1.5, 15, [...mid, ...low, high[0]]]]) { let x = x0 + r(0, 2); while (x < REACH) { const k = r.pick(kinds), w = HOUSE[k][0]; this.house(r, k, 1, q * (x + w / 2), GROUND_Y + 0.3, s + r(0, 0.8), -Math.PI / 2); this.items[this.items.length - 1].x = q * (x + w / 2); x += w + r(0.2, 3); } }
+      if (q < 0 || !wet[0]) { let x = 34 + r(0, 6); while (x < REACH) { const k = r.pick(mid), w = HOUSE[k][0]; this.house(r, k, 1, x + w / 2, GROUND_Y, s0 - 17, -Math.PI / 2); this.items[this.items.length - 1].x = q * (x + w / 2); x += w + r(0.5, 4); } }
       this.house(r, r.pick(high), q, REACH + 12, GROUND_Y, (s0 + s1) / 2, f);
       // furniture kept thin and away from the sight lines
       this.put('xsign', q * 7.7, P, near - 0.9, -Math.PI / 2 * 0, null); this.put('xsign', q * 7.7, P, far + 0.9, 0);
@@ -345,11 +407,11 @@ class Layout {
 /* ---------- the world ---------- */
 export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', city: first = 'port' }) {
   const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  const [gltf, alb, nor, noise, skyT, leafC, leafA, leafC2, leafA2, decalT, envBuf, trackG] = await Promise.all([
+  const [gltf, alb, nor, noise, skyT, leafC, leafA, leafC2, leafA2, decalT, envBuf, trackG, stagesG] = await Promise.all([
     loadGLB('assets/world.glb'), arrayTexture(512, true, aniso, [[DIR + 'mat_a.webp', 0, 22]]), arrayTexture(256, false, 1, [[DIR + 'mat_n.webp', 0, 22]]),
     texture(DIR + 'noise.webp', { srgb: false, repeat: true }), texture(DIR + 'sky.webp', { mips: false }), texture(DIR + 'leaf_c.webp'), texture(DIR + 'leaf_a.webp', { srgb: false }), texture(DIR + 'leaf2_c.webp'), texture(DIR + 'leaf2_a.webp', { srgb: false }),
-    texture(DIR + 'decal.webp', { aniso }), fetch(DIR + 'env.bin').then((r) => r.arrayBuffer()), loadGLB('assets/tramtrack.glb').catch(() => loadGLB('assets/track.glb')).catch(() => null)]);
-  const U = { uAlb: { value: alb }, uNor: { value: nor }, uNoise: { value: noise }, uTime: { value: new THREE.Vector4() }, uSunV: { value: new THREE.Vector3() }, uNight: { value: new THREE.Vector4(0, 1, 0, 0) }, uGlow: { value: null }, uTown: { value: new THREE.Vector4(1e9, 15, 15, 0) } }; // uTown: s of the next gate, ground layer before and after it, s of the station roof
+    texture(DIR + 'decal.webp', { aniso }), fetch(DIR + 'env.bin').then((r) => r.arrayBuffer()), loadGLB('assets/tramtrack.glb').catch(() => loadGLB('assets/track.glb')).catch(() => null), loadGLB(DIR + 'stages.glb')]);
+  const U = { uAlb: { value: alb }, uNor: { value: nor }, uNoise: { value: noise }, uTime: { value: new THREE.Vector4() }, uSunV: { value: new THREE.Vector3() }, uNight: { value: new THREE.Vector4(0, 1, 0, 0) }, uGlow: { value: null }, uRun: { value: new THREE.Vector4(0, 0, 0, 0) }, uTown: { value: new THREE.Vector4(1e9, 15, 15, 0) } }; // uTown: s of the next gate, ground layer before and after it, s of the station roof
   renderer.initTexture(alb); renderer.initTexture(nor);
   const glowD = new Uint8Array(128 * 256 * 4), glowT = new THREE.DataTexture(glowD, 128, 256); glowT.wrapT = THREE.RepeatWrapping; glowT.magFilter = glowT.minFilter = THREE.LinearFilter; glowT.needsUpdate = true; U.uGlow.value = glowT;
   const now = skyAt(0, {}), HAZE = new THREE.Color(...now.haze), SUN = new THREE.Vector3(), SU = { map: { value: skyT }, haze: { value: HAZE }, top: { value: new THREE.Vector3() }, hor: { value: new THREE.Vector3() }, cloud: { value: new THREE.Vector3() }, k: { value: new THREE.Vector4() } };
@@ -387,11 +449,12 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
 
   /* kits -> instanced meshes */
   const city = cityMaterial(U, false), groundM = cityMaterial(U, true), leaf = leafMaterial(U, leafC, leafA), leaf2 = leafMaterial(U, leafC2, leafA2);
+  for (const m of [city, groundM, leaf, leaf2]) m.userData.lampLit = true; // they sample the lamps already
   const read = (gl) => { const geo = {}; gl.scene.updateMatrixWorld(true); gl.scene.traverse((o) => {
     if (!o.isMesh) return; const g = new THREE.BufferGeometry(), src = o.geometry, F = (n, k) => { const a = src.attributes[n], out = new Float32Array(a.count * k); for (let i = 0; i < a.count; i++) for (let j = 0; j < k; j++) out[i * k + j] = a.getComponent(i, j); return new THREE.BufferAttribute(out, k); };
     g.setAttribute('position', F('position', 3)); g.setAttribute('normal', F('normal', 3)); g.setAttribute('uv', F('uv', 2));
     const c = src.attributes.color, d = new Uint8Array(c.count * 4); for (let i = 0; i < c.count; i++) for (let j = 0; j < 4; j++) d[i * 4 + j] = Math.round(c.getComponent(i, j) * 255); g.setAttribute('aData', new THREE.BufferAttribute(d, 4, true));
-    g.setIndex(src.index); g.applyMatrix4(o.matrixWorld); let name = o.name; if (!name || /^(Mesh|Object)/i.test(name)) name = o.parent.name; geo[name] = g;
+    g.setIndex(src.index); g.applyMatrix4(o.matrixWorld); let name = o.name; if (!name || /^(Mesh|Object)/i.test(name)) name = o.parent.name; if (name === 'hallfront') for (let i = 1; i < d.length; i += 4) if (d[i + 2] === L.windows * 5) d[i] = 0; geo[name] = g;
   }); return geo; };
   const pools = {}, M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
   const root = new THREE.Group(); root.name = 'world'; scene.add(root);
@@ -407,7 +470,9 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
       if (tree) { const p = pool(n + '~', geo[n.replace('_leaf', '_lod_leaf')] || g, mat, cap, false); p.receiveShadow = false; }  // trees beyond the shadow map
     }
   }
-  addPools(read(gltf));
+  addPools(read(gltf)); const kits = read(stagesG), tiles = {}; for (const n of ['canal', 'avenue', 'rail3', 'rail3_lo', 'gantry']) { tiles[n] = kits[n]; delete kits[n]; } addPools(kits);
+  { const g = tiles.canal, q = g.attributes.position, i = g.index.array, o = []; for (let k = 0; k < i.length; k += 3) if (![0, 1, 2].every((j) => Math.abs(q.getX(i[k + j])) < 5.05)) o.push(i[k], i[k + 1], i[k + 2]); g.setIndex(o); } // open water between the boats, quays only outside
+  const water = pool('water', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), waterMaterial(U), 60, false);
   /* cities: own kit and texture layers, loaded when needed */
   const towns = {};
   function preload(kind) {
@@ -434,6 +499,8 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
   if (node('track')) addKit('track', strip(node('track')), 24, false);
   if (node('track_lo') || node('track')) addKit('trackLo', strip(node('track_lo') || node('track')), 72, false);
   for (const [n, k] of [['track_grass', 'grass'], ['track_grass_lo', 'grassLo']]) if (node(n)) addKit(k, strip(node(n)), 90, false);
+  for (const n in tiles) addKit(n, [[tiles[n], city, new THREE.Matrix4()]], n === 'gantry' ? 8 : 30, n === 'gantry' || n === 'canal'); // full width: one instance per 12 m
+  trackKit.gantry[0].instanceColor.array.fill(0.36);
   const tram = !!trackKit.grass && !!trackKit.grassLo;
   if (node('mast')) { // anything between the camera and the runner dissolves
     const parts = strip(node('mast')); for (const q of parts) { q[1] = q[1].clone(); q[1].onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (smoothstep(6.5, 11., vViewPosition.z) <= fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(.0671, .00584))))) discard;'); }; q[1].customProgramCacheKey = () => 'mast'; }
@@ -457,6 +524,7 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
   const decalG = new THREE.PlaneGeometry(1, 1), CAP = 260, cells = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); decalG.setAttribute('aCell', cells);
   const decalM = new THREE.MeshStandardMaterial({ map: decalT, transparent: true, depthWrite: false, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   decalM.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aCell;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = aCell.xy + vec2(uv.x, 1. - uv.y) * aCell.zw;'); };
+  lampLit(U, decalM);
   const decals = new THREE.InstancedMesh(decalG, decalM, CAP); decals.frustumCulled = false; decals.receiveShadow = true; decals.renderOrder = 1; root.add(decals);
   const cellRect = (c) => c < 4 ? [(c % 2) * 0.5, Math.floor(c / 2) * 0.25, 0.5, 0.25] : [((c - 4) % 4) * 0.25, 0.5 + Math.floor((c - 4) / 4) * 0.25, 0.25, 0.25];
 
@@ -472,14 +540,18 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
   /* course -> scenery */
   let key = '', course = [], gaps = [], built = -1e9, streets = [], known = [], knownSeed = null; const gates = [];
   const cache = new Map();
-  function plan(game) {
+  const segs = []; let movers = []; const stageOf = (s) => { for (const q of segs) if (s < q[1]) return q[2]; return 'tram'; };
+  function plan(game, camS) {
     const seed = (Number(game?.seed) || 7) % 9973, list = game?.crossings || [];
     if (seed !== knownSeed) { known = []; knownSeed = seed; }
-    for (const c of list) if (!known.length || c.s > known[known.length - 1].s + 1) known.push(c);  // the game forgets streets that lie behind
+    for (const c of list) if (!known.length || c.s > known[known.length - 1].s + 1) { c.nth = known.length ? known[known.length - 1].nth + 1 : 0; known.push(c); }  // the game forgets streets that lie behind
+    while (known.length > 2 && known[1].s + known[1].len < camS - 330) known.shift();
     const cs = known, fin = isFinite(game?.finish) ? game.finish : Infinity;
     const k = [seed, fin, cs.length, cs[0]?.s, cs[cs.length - 1]?.s].join(); if (k === key) return; key = k; built = -1e9; course = []; gaps = []; gates.length = 0;
-    const hallS = fin - 48; let a = -190;
-    const raw = Number(game?.seed) || 0, kindAt = (s) => cityAt(s, raw).kind;
+    const hallS = fin - 48, raw = Number(game?.seed) || 0, kindAt = (s) => cityAt(Math.min(s, fin - 1), raw).kind, stage = (s) => stageAt(s, raw).kind; let a = -190, from0 = -192;
+    segs.length = 0; movers = []; if (cs.length && cs[0].nth > 0) { from0 = cs[0].s + cs[0].len; a = from0 + 16; } // the start is far behind: begin after the oldest street still known
+    for (const c of cs) if (c.s > from0) { segs.push([from0, c.s, stage(from0)]); from0 = c.s + c.len; } segs.push([from0, 1e9, stage(from0)]);
+    const wetAt = (s) => stageOf(s) === 'boat' && ['port', 'nord'].includes(kindAt(s));
     const block = (from, to, i) => {
       const n = Math.floor((from + 30) / CITY) + 1, g = n * CITY; // a gate cuts the block in two
       if (g < to + 20 && n > 0) {
@@ -487,10 +559,10 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
         if (to > g + 30) block(g + 24, to, i + 300 + n); return;
       }
       const id = [seed, from, to, i].join(); let l = cache.get(id);
-      if (!l) { l = new Layout(seed, kindAt(Math.max(0, from))); const lo = i ? from + 1.5 : from, hi = to; l.side(lo, hi, -1, i); l.side(lo, hi, 1, i); cache.set(id, l); } l.from = from; l.to = to; course.push(l);
+      if (!l) { l = new Layout(seed, kindAt(Math.max(0, from)), stageOf(from)); const lo = i ? from + 1.5 : from, hi = to; l.side(lo, hi, -1, i); l.side(lo, hi, 1, i); cache.set(id, l); } l.from = from; l.to = to; course.push(l); if (l.boat) movers.push(l.boat);
     };
     let i = 0; const M = 11;                                             // nothing tall in the last metres before a street
-    for (const c of cs) { if (c.s > hallS) break; block(a, c.s - M, i); const id = 'x' + [seed, c.s, i].join(); let l = cache.get(id); if (!l) { l = new Layout(seed, kindAt(c.s)); l.street(c, i); cache.set(id, l); } l.from = c.s - 20; l.to = c.s + c.len + 20; course.push(l); gaps.push([c.s, c.s + c.len]); a = c.s + c.len + 16; i++; }
+    for (const c of cs) { if (c.s > hallS) break; i = c.nth; if (c.s > a) block(a, c.s - M, i); const id = 'x' + [seed, c.s, i].join(); let l = cache.get(id); if (!l) { l = new Layout(seed, kindAt(c.s)); l.street(c, i, [wetAt(c.s - 1), wetAt(c.s + c.len + 1)]); cache.set(id, l); } l.from = c.s - 20; l.to = c.s + c.len + 20; course.push(l); gaps.push([c.s, c.s + c.len]); a = c.s + c.len + 16; i++; }
     block(a, Math.min(hallS - 2, a + 700), i);
     if (isFinite(fin)) { const l = new Layout(seed, kindAt(hallS)), D = l.D, T = D.hall; for (let j = 0; j < 8; j++) l.put('hall', 0, 0, hallS + j * 10, 0, T); l.put('hallfront', 0, 0, hallS, 0, T); l.put('hallend', 0, 0, hallS + 80, 0, T); { const r = rng(seed + 77); // the town around the terminus
         for (const q of [-1, 1]) { for (let u = hallS - 6; u < fin + 90;) { const k = r.pick(q > 0 ? D.low : D.mid), w = HOUSE[k][0]; l.house(r, k, q, q > 0 ? 31 : 28, GROUND_Y, u + w / 2); u += w + r(1, 5); }
@@ -498,7 +570,7 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
           for (let u = -2; u < 3; u++) l.house(r, r.pick(D.high), 1, q * (14 + Math.abs(u) * 26) * 1, GROUND_Y, fin + 75, -Math.PI / 2); } }
       l.from = hallS; l.to = fin + 60; course.push(l); gaps.push([fin + 27, 1e9]); }
     // rails: straight pieces between the streets, tiles slightly stretched so that they end exactly at the kerb
-    rails.length = 0; let s = -192; for (const [g0, g1] of [...gaps, [Math.min(s + 6000, isFinite(fin) ? fin + 27 : 1e9), 1e9]]) { const n = Math.max(1, Math.round((g0 - s) / 12)), d = (g0 - s) / n; if (g0 > s) for (let j = 0; j < Math.min(n, 500); j++) rails.push([s + j * d, d / 12]); s = g1; if (s > 1e8) break; }
+    rails.length = 0; let s = segs[0][0]; for (const [g0, g1] of [...gaps, [Math.min(s + 9000, isFinite(fin) ? fin + 27 : 1e9), 1e9]]) { const n = Math.max(1, Math.round((g0 - s) / 12)), d = (g0 - s) / n; if (g0 > s) { const k = stageOf(s + 1); for (let j = 0; j < Math.min(n, 500); j++) rails.push([s + j * d, d / 12, k]); } s = g1; if (s > 1e8) break; }
     // one mesh per street, kept from plan to plan
     const want = new Map(cs.filter((c) => c.s <= hallS).slice(-8).map((c) => [[seed, c.s, c.len, c.roads.map((q) => [q.s, q.dir])].join(), c]));
     streets = streets.filter((m) => { if (want.delete(m.name)) return true; root.remove(m); m.geometry.dispose(); return false; });
@@ -508,11 +580,11 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
   let seedNow = 0; const rails = []; let finish = Infinity, range = 280, nearR = 92, hiTrack = -99, loTrack = 30;
   const setTo = (p, x, y, s, ry, sx, sy, tint) => { if (p.count >= p.instanceMatrix.count) return; Q.setFromAxisAngle(Y, ry); M4.compose(V.set(x, y, -s), Q, S.set(sx, sy, sx)); p.setMatrixAt(p.count, M4); if (tint !== undefined && p.instanceColor) p.instanceColor.setXYZ(p.count, ...(tint ? C.set(tint).toArray() : [1, 1, 1])); p.count++; };
   function fill(camS) { // refresh all instances for the stretch in view
-    built = camS; const rawSeed = seedNow, back = camS < 30 ? 80 : 28, a = camS - back, b = camS + range; for (const p of Object.values(pools)) p.count = 0; decals.count = 0;
+    built = camS; const rawSeed = seedNow, back = camS < 30 ? 80 : 28, a = camS - back, b = camS + range; for (const p of Object.values(pools)) if (p !== birds) p.count = 0; decals.count = 0;
     for (const l of course) {
       if (l.to < a - 30 || l.from > b) continue;
       for (const o of l.items) {
-        const d = o.s - camS, big = HOUSE[o.kind]; if (o.s < a - (big ? 14 : 0) || o.s > b) continue; if (!big && d > 150 && !/^(tree|palm|fir|gate|hall|foot|wall|fence|med|nwall|platform)/.test(o.kind)) continue; if (/_leaf$/.test(o.kind) && !/^(tree|palm|fir)/.test(o.kind) && (d > 70 || range < 230)) continue;
+        const d = o.s - camS, big = HOUSE[o.kind]; if (o.s < a - (big ? 14 : 0) || o.s > b) continue; if (!big && d > 150 && !/^(tree|palm|fir|gate|lighthouse|boxcar|smack|hall|foot|wall|fence|med|nwall|platform)/.test(o.kind)) continue; if (/_leaf$/.test(o.kind) && !/^(tree|palm|fir)/.test(o.kind) && (d > 70 || range < 230)) continue;
         let k = o.kind; if (big && pools[k + '_far'] && (d > nearR || d < -24 || Math.abs(o.x) > 44)) k += '_far'; else if (/^(tree|palm|fir)/.test(k) && (d > 80 || d < -20 || Math.abs(o.x) > 40)) k += '~';
         if (pools[k]) setTo(pools[k], o.x, o.y, o.s, o.ry, o.sc, o.sy, o.tint);
       }
@@ -523,13 +595,18 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
     }
     // horizon: a hazy row of blocks that always stays at the end of the view
     const r = rng(3), D = TOWN[cityAt(b, rawSeed).kind]; for (let x = -190; x < 190; x += 24) if (Math.abs(x) > 20) { let k = r.pick([...D.high, D.high[0], D.sky]); if (pools[k + '_far']) k += '_far'; if (pools[k]) setTo(pools[k], x, GROUND_Y - r(0, 6), camS + range + r(15, 60), -Math.PI / 2, 1, r(0.8, 1.15), r.pick(D.wall)); }
+    // water: canals under the boats, basin beside them
+    const wet = (x0, x1, s0, s1) => { s0 = Math.max(s0, a - 10); s1 = Math.min(s1, b + 60); if (s1 <= s0) return; M4.compose(V.set((x0 + x1) / 2, -0.3, -(s0 + s1) / 2), Q.identity(), S.set(x1 - x0, 1, s1 - s0)); if (water.count < 60) water.setMatrixAt(water.count++, M4); };
+    for (const [s0, s1, k] of segs) if (k === 'boat') wet(-5.4, 5.4, s0, Math.min(s1, finish + 27));
+    for (const l of course) if (l.basin) wet(9.7, 62, stageOf(l.from - 17) === 'boat' && !gaps.some((g) => Math.abs(g[1] - l.from + 16) < 1) ? l.from : l.from - 16, gaps.some((g) => Math.abs(g[0] - l.to - 11) < 1) ? l.to + 11 : l.to);
+    puffs(camS);
     const kit = (name, x, s, sz) => { for (const p of trackKit[name] || []) { if (p.count >= p.instanceMatrix.count) continue; M4.makeScale(1, 1, sz).setPosition(x, 0, -s).multiply(p.userData.local); p.setMatrixAt(p.count++, M4); } };
-    for (const [s, k] of rails) { const d = s - camS; if (d > -24 && d < 210) { // tram track: light enough to be used everywhere, with lawn between the rails in the harbour town
+    for (const [s, k, st] of rails) { const d = s - camS; if (d > -24 && d < 210) { if (st !== 'tram') { kit(st === 'boat' ? 'canal' : st === 'bus' ? 'avenue' : d < (range > 250 ? 32 : 20) ? 'rail3' : 'rail3_lo', 0, s, k); continue; } // tram track: light enough to be used everywhere, with lawn between the rails in the harbour town
       const lawn = tram && cityAt(s + 6, rawSeed).kind === 'port' && s % 420 > 130, name = tram ? (d < 26 ? (lawn ? 'grass' : 'track') : lawn ? 'grassLo' : 'trackLo') : d < hiTrack && trackKit.track ? 'track' : d < loTrack && trackKit.trackLo ? 'trackLo' : 'trackFar';
       for (const x of [-3.6, 0, 3.6]) kit(name, x, s, k); } }
-    for (let q = Math.ceil((a - 60) / 60) * 60; q < b - 60; q += 60) { let s = q; for (const [g0, g1] of gaps) if (s > g0 - 1 && s < g1 + 1) s = s - g0 < g1 - s ? g0 - 1 : g1 + 1; if (s < finish - 78) kit('mast', 0, s, 1); }
+    for (let q = Math.ceil((a - 60) / 60) * 60; q < b - 60; q += 60) { let s = q; for (const [g0, g1] of gaps) if (s > g0 - 1 && s < g1 + 1) s = s - g0 < g1 - s ? g0 - 1 : g1 + 1; if (s < finish - 78) kit(stageOf(s) === 'train' ? 'gantry' : 'mast', 0, s, 1); }
     for (let s = Math.ceil((camS - 24) / 12) * 12; s < camS + 160; s += 12) if (s < finish - 60) kit('wires', 0, s, 1);
-    if (isFinite(finish) && finish < b) for (const x of [-3.6, 0, 3.6]) kit('buffer', x, finish + 22, 1);
+    if (isFinite(finish) && finish < b && /tram|train/.test(stageOf(finish))) for (const x of [-3.6, 0, 3.6]) kit('buffer', x, finish + 22, 1);
     for (const p of Object.values(pools)) { p.visible = p.count > 0; p.instanceMatrix.needsUpdate = true; if (p.instanceColor) p.instanceColor.needsUpdate = true; }
     decals.instanceMatrix.needsUpdate = true; cells.needsUpdate = true;
     { // gate, its sign, the ground on both sides
@@ -543,7 +620,7 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
   }
 
   /* lamps: light map on the ground + halos. Lamps come on one after the other as `share` grows */
-  let lit = -1, litS = -1e9; const LAMP = { lamp: [1.8, 7.6, 0, 7.5, 1, .62, .30, 1], shelter: [-2, 3.4, 0, 4, 1, .8, .55, 0],
+  let lit = -1, litS = -1e9; const LAMP = { lamp: [2.6, 7.6, 0, 10, 1, .62, .30, 1], busstop: [.4, 2.4, 0, 4.5, .9, .8, .6, 0], shelter: [-2, 3.4, 0, 4, 1, .8, .55, 0],
     portrow: [3, 0, 0, 9, .9, .55, .28, 0], porthouse: [3, 0, 0, 8, .9, .6, .32, 0], medarc: [2, 0, 0, 9, 1, .55, .22, 0], medrow: [3, 0, 0, 7, .9, .5, .2, 0], nordrow: [3, 0, 0, 7, .9, .55, .25, 0], nordtown: [3, 0, 0, 8, .9, .6, .3, 0],
     nblock: [4, 0, 0, 13, .9, .25, .75, 0], nslim: [4, 0, 0, 11, .2, .75, .9, 0], nwall: [2, 0, 2.5, 5, .8, .3, .7, 0], ntower: [4, 0, 0, 11, .4, .6, 1, 0] };
   function splash(x, s, rad, r, g, b) { // adds a soft round pool of light
@@ -552,6 +629,50 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
       const d = ((i + 0.5 - 64 - x) ** 2 + (j + 0.5 - s) ** 2) / (rad * rad); if (d >= 1) continue; const w = (1 - d) * (1 - d) * 150, o = ((((j % 256) + 256) % 256) * 128 + i) * 4;
       glowD[o] = Math.min(255, glowD[o] + r * w); glowD[o + 1] = Math.min(255, glowD[o + 1] + g * w); glowD[o + 2] = Math.min(255, glowD[o + 2] + b * w);
     }
+  }
+  /* smoke from chimneys: soft billboards that rise in the vertex shader */
+  const PUFF = 60, puffG = new THREE.InstancedBufferGeometry(); { const q = new THREE.PlaneGeometry(1, 1); puffG.index = q.index; puffG.setAttribute('position', q.attributes.position); }
+  const puffP = new THREE.InstancedBufferAttribute(new Float32Array(PUFF * 4), 4); puffG.setAttribute('aP', puffP); puffG.instanceCount = 0;
+  const puffM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { t: U.uTime, haze: { value: HAZE }, lum: { value: 1 } },
+    vertexShader: 'attribute vec4 aP; uniform vec4 t; varying vec2 q; varying float a; void main(){ q = position.xy * 2.; float k = fract(t.x * .11 + aP.w); vec3 p = aP.xyz + vec3(k * k * 5., k * 7., k * 1.5); vec4 m = viewMatrix * vec4(p, 1.); m.xy += position.xy * (.7 + 3.4 * k); a = smoothstep(0., .12, k) * (1. - k) * .34; gl_Position = projectionMatrix * m; }',
+    fragmentShader: 'varying vec2 q; varying float a; uniform vec3 haze; uniform float lum; void main(){ float r = max(0., 1. - dot(q, q)); gl_FragColor = vec4(mix(haze, vec3(.75) * lum, .5), r * r * a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+  const puff = new THREE.Mesh(puffG, puffM); puff.frustumCulled = false; puff.renderOrder = 7; root.add(puff);
+  const CHIM = { portrow: [-4, 13.6, 3], houses: [-3.7, 11, 3.4], nordrow: [-4.5, 11.6, 8.3], nordtown: [-6, 20.4, -5], porthouse: [-7, 20.2, 3] };
+  function puffs(camS) {
+    let n = 0; for (const l of course) if (l.to > camS && l.from < camS + 130) for (const o of l.items) { const c = CHIM[o.kind]; if (!c || o.s < camS + 5 || o.s > camS + 130 || Math.abs(o.x) > 40 || n > PUFF - 5 || hash(Math.round(o.x * 3 + o.s * 5)) > 0.4) continue;
+      const co = Math.cos(o.ry), si = Math.sin(o.ry); for (let j = 0; j < 5; j++) puffP.setXYZW(n++, o.x + c[0] * co + c[2] * si, o.y + c[1], -o.s - c[0] * si + c[2] * co, j / 5 + hash(o.s | 0)); }
+    puffG.instanceCount = n; puffP.needsUpdate = true;
+  }
+  /* birds: crows low over the roofs at night, gulls by day in the harbour. One instanced mesh, wings beat in the vertex shader */
+  const BIRDS = 26, birdG = new THREE.BufferGeometry(); {
+    const v = [], w = [], t = (a, b, c) => { for (const q of [a, b, c]) { v.push(...q); w.push(Math.abs(q[0]) < 0.06 ? 0 : Math.abs(q[0])); } }, nose = [0, 0.02, -0.27], tail = [0, 0.02, 0.34];
+    for (const q of [-1, 1]) { t(nose, [q * 0.055, 0, 0], [0, 0.07, 0]); t([0, 0.07, 0], [q * 0.055, 0, 0], tail); t(nose, [0, -0.06, 0], [q * 0.055, 0, 0]); t([q * 0.055, 0, 0], [0, -0.06, 0], tail); t(tail, [q * 0.09, 0.02, 0.44], [0, 0.02, 0.2]);
+      const A = [q * 0.03, 0.03, -0.12], B = [q * 0.03, 0.03, 0.13], C1 = [q * 0.32, 0.05, -0.16], D = [q * 0.30, 0.05, 0.12], E = [q * 0.64, 0.04, 0.0], F = [q * 0.58, 0.04, 0.15]; t(A, C1, D); t(A, D, B); t(C1, E, F); t(C1, F, D); }
+    birdG.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); birdG.setAttribute('aW', new THREE.Float32BufferAttribute(w, 1)); birdG.computeVertexNormals();
+  }
+  const birdPh = new THREE.InstancedBufferAttribute(new Float32Array(BIRDS).map((_, i) => hash(i + 5)), 1); birdG.setAttribute('aPh', birdPh);
+  const birdM = lampLit(U, (() => { const m = new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide, emissive: 0x2a2d36 }); m.onBeforeCompile = (s) => { s.uniforms.uTime = U.uTime; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aW, aPh; uniform vec4 uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat be = sin(uTime.x * (13. + aPh * 5.) + aPh * 40.) * (.55 + .45 * sin(uTime.x * 1.3 + aPh * 20.)); transformed.y += aW * be * .95; transformed.x *= 1. - .25 * abs(be) * step(.01, aW);'); }; m.customProgramCacheKey = () => 'bird'; return m; })());
+  const birds = pool('birds', birdG, birdM, BIRDS, true); birds.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(BIRDS * 3).fill(1), 3);
+  const flocks = []; let camV = 16, lastS = 0, clock = 0, wait = 6, gullWait = 2;
+  function crows(kind = 'crow') { // sends a flock across the track, a little ahead of the camera
+    const side = Math.random() < 0.5 ? -1 : 1, n = kind === 'crow' ? 9 + Math.floor(Math.random() * 5) : 5, T = kind === 'crow' ? 2.0 : 6, e = { kind, side, t: 0, T, x: side * 26, y: kind === 'crow' ? 4.9 : 11, s: lastS + camV * T + (kind === 'crow' ? 8 : 45), n };
+    e.b = Array.from({ length: n }, (_, i) => [(Math.random() - 0.5) * 9, (Math.random() - 0.4) * 2.4, (Math.random() - 0.5) * 11, 0.85 + Math.random() * 0.4]); if (flocks.length < 2) flocks.push(e); api.onflock?.(e); return e;
+  }
+  function fly(camS, dt, sea) {
+    if (dt > 0) camV += (Math.min(40, Math.max(0, (camS - lastS) / dt)) - camV) * Math.min(1, dt * 2); lastS = camS; clock += dt;
+    if (light.night + light.dusk * 0.7 > 0.5 && (wait -= dt) < 0) { wait = 7 + Math.random() * 10; crows(); }
+    if (light.day > 0.6 && sea && (gullWait -= dt) < 0) { gullWait = 9 + Math.random() * 6; crows('gull'); }
+    let n = 0; for (let i = flocks.length - 1; i >= 0; i--) {
+      const f = flocks[i]; f.t += dt; const k = f.t / f.T; if (k > 2.4) { flocks.splice(i, 1); continue; }
+      const gull = f.kind === 'gull', x = f.x * (1 - k), y = f.y + (k - 1) ** 2 * 4, head = f.side * Math.PI / 2; // nose is -z
+      for (const [bx, by, bs, sz] of f.b) { if (n >= BIRDS) break; Q.setFromAxisAngle(Y, head + Math.sin(clock * 0.8 + bx) * 0.25); const z = sz * (gull ? 1.5 : 2.2); M4.compose(V.set(x + bx, y + by + Math.sin(clock * 2 + bs) * 0.3, -(f.s + bs + Math.sin(k * 2 + bx) * 2)), Q, S.set(z, z, z)); birds.setMatrixAt(n, M4); gull ? birds.instanceColor.setXYZ(n++, 0.8, 0.82, 0.84) : birds.instanceColor.setXYZ(n++, 0.13, 0.14, 0.2); }
+    }
+    birds.count = n; birds.visible = n > 0; if (n) birds.instanceMatrix.needsUpdate = birds.instanceColor.needsUpdate = true;
+  }
+  /* harbour ferries: the only scenery that moves along */
+  function sail(camS, t) {
+    const p = pools.ferry; p.count = 0; for (const m of movers) { const L = m.b - m.a; if (m.b < camS - 40 || m.a > camS + range) continue; const u = (((t * m.v + m.a * 3) % L) + L) % L, e = Math.min(1, u / 8, (L - u) / 8); setTo(p, m.x, -0.3 - (1 - e) * 9 + Math.sin(t * 0.9) * 0.06, m.a + u, Math.PI, 1, 1, '#c8553d'); }
+    p.visible = p.count > 0; if (p.count) p.instanceMatrix.needsUpdate = p.instanceColor.needsUpdate = true;
   }
   function lamps(camS, share) {
     if (share <= 0) { if (lit > 0) { glowD.fill(0); glowT.needsUpdate = true; haloG.instanceCount = 0; } lit = 0; litS = camS; return; }
@@ -577,15 +698,16 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
     sun.target.position.copy(V); sun.position.copy(V).addScaledVector(SUN, 110); sun.target.updateMatrixWorld();
   }
   /* everything that depends on the hour */
-  const light = { day: 1, dusk: 0, night: 0 }, api = { exposure: 0.9 };
+  const light = { day: 1, dusk: 0, night: 0 }, api = { exposure: 0.9, night: 0, runner: new THREE.Vector3(NaN, 0, 0), hour: null, onflock: null };
   function daylight(camS, t, seed) {
-    const c = cityAt(camS, seed), next = MOOD[cityAt(camS + 60, seed).kind], w = sm(CITY - 60, CITY, c.u), M = MOOD[c.kind], md = (k) => mixv(M[k], next[k], w);
+    const c = cityAt(Math.min(camS, finish - 0.01), seed), next = MOOD[cityAt(camS + 60, seed).kind], w = sm(CITY - 60, CITY, c.u), M = MOOD[c.kind], md = (k) => mixv(M[k], next[k], w);
+    c.u = api.hour ?? hourAt(camS); // the day has its own rhythm, so that every stage is seen in every light
     skyAt(c.u, now); Object.assign(light, lightAt(c.u)); const nt = Math.min(1, light.night + light.dusk * 0.5), tint = mixv(md('day'), md('night'), nt), sunT = md('sun'), mul = (a) => a.map((x, i) => x * tint[i]);
     HAZE.setRGB(...mul(now.haze)); scene.background.copy(HAZE); scene.fog.color.copy(HAZE); scene.fog.density = now.fog;
     SU.hor.value.set(...mul(now.hor)); SU.top.value.set(...now.top); SU.cloud.value.set(...mul(now.cloud)); SU.k.value.set(now.photo, now.star, t, 0);
     sun.color.setRGB(...now.col.map((x, i) => x * sunT[i])); sun.intensity = now.pow; scene.environmentIntensity = now.env;
     hemi.intensity = now.hemi; hemi.color.setRGB(...mixv(now.hs, mul(now.hs), 0.5)); hemi.groundColor.setRGB(...mul(now.hg));
-    const share = lampsAt(c.u); U.uNight.value.set(share, 1 - nt * 0.8, light.night, 0); api.exposure = now.exp; sign.material.emissiveIntensity = 0.15 + 0.85 * nt;
+    const share = lampsAt(c.u); U.uNight.value.set(share, 1 - nt * 0.8, light.night, 0); api.exposure = now.exp; api.night = light.night; puffM.uniforms.lum.value = 1 - 0.93 * nt; U.uRun.value.w = light.night; sign.material.emissiveIntensity = 0.15 + 0.85 * nt;
     if (Math.abs(share - lit) > 0.03 || (share > 0 && Math.abs(camS - litS) > 11) || (share <= 0 && lit > 0)) lamps(camS, share);
   }
   function setQuality(q) {
@@ -595,12 +717,13 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid', c
   }
   setQuality(quality); await preload(first);
   return Object.assign(api, {
-    sun, setQuality, light, preload, lampLit: (m) => lampLit(U, m),
+    sun, setQuality, light, preload, crows, lampLit: (m) => lampLit(U, m),
     // a good place for the title screen: roof of the first wagon, city and sky behind
     menuSpot: { s: 8, x: 0, y: 3.8, camera: { x: 2.3, y: 4.75, z: -3.6 }, look: { x: -0.35, y: 5.0, z: -8 }, fov: { portrait: 58, landscape: 44 } },
     update(camS, dt, t, game) {
-      seedNow = Number(game?.seed) || 0; plan(game); if (Math.abs(camS - built) > 11) { fill(camS); litS = -1e9; }
-      daylight(camS, t, seedNow); sky.position.set(0, 0, -camS); moveSun(camS);
+      seedNow = Number(game?.seed) || 0; plan(game, camS); if (Math.abs(camS - built) > 11) { fill(camS); litS = -1e9; }
+      daylight(camS, t, seedNow); fly(camS, dt, cityAt(camS, seedNow).kind === 'port' || stageOf(camS + 20) === 'boat'); sail(camS, t);
+      const f = game?.focus, own = api.runner, w = U.uRun.value; if (own.x === own.x) w.set(own.x, own.y + 1, own.z, w.w); else if (f) w.set(f.x || 0, (f.y || 0) + 1, -(f.s || camS), w.w); else w.set(0, 4.8, -camS, w.w); sky.position.set(0, 0, -camS); moveSun(camS);
       const b = Math.sin(t * 6.6); U.uTime.value.set(t, b > 0 ? 1 : 0.03, b > 0 ? 0.03 : 1, 0); U.uSunV.value.copy(SUN);
     },
   });

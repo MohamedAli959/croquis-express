@@ -85,6 +85,12 @@ const R = {
   out: [1.4, 0.7, 1, 0.35, (k) => { k.tone(0, 1, 0.9, 98, 36); [196, 185].forEach((f) => k.tone(0, 1, 0.24, f, f * 0.7, 'sawtooth', 0.01, 800)); k.hiss(0, 0.2, 0.5, 'lowpass', 1200, 200); }],
   win: [2.6, 0.7, 1, 0.4, (k) => { [[0, [392, 494]], [0.16, [494, 587]], [0.32, [587, 784]], [0.56, [392, 587, 784, 988]]].forEach(([t, fs], i) => fs.forEach((f) => { k.tone(t, i === 3 ? 1.5 : 0.2, 0.2, f, f, 'sawtooth', 0.012, 2600); k.tone(t, i === 3 ? 1.5 : 0.2, 0.14, f * 1.004, f * 1.004, 'sawtooth', 0.012, 2600); })); [0, 0.32, 0.56].forEach((t) => k.tone(t, 0.3, 0.8, 98, 49)); k.hiss(0.56, 1.1, 0.14, 'highpass', 6000); }],
   lose: [2.4, 0.65, 1, 0.4, (k) => { [[0, [220, 262]], [0.3, [208, 247]], [0.6, [196, 233]], [0.95, [147, 175, 220]]].forEach(([t, fs], i) => fs.forEach((f) => k.tone(t, i === 3 ? 1.2 : 0.32, 0.24, f, f * 0.99, 'sawtooth', 0.02, 1100))); k.tone(0.95, 1, 0.8, 73, 55); }],
+  // the harbour, the buses, the night, the runner
+  crow: [0.95, 0.4, 3, 0.3, (k, i) => { const f = [430, 470, 395][i]; for (const [t, d] of i === 1 ? [[0, 0.3], [0.42, 0.34]] : [[0, 0.36]]) { const a = k.filt('bandpass', 1350, 1.6), g = k.c.createGain(), o = k.c.createOscillator(), rough = k.c.createOscillator(), rg = k.c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.12, t + 0.06); o.frequency.exponentialRampToValueAtTime(f * 0.8, t + d); rough.type = 'square'; rough.frequency.value = 62; rg.gain.value = 95; rough.connect(rg).connect(o.frequency); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.9, t + 0.035); g.gain.setValueAtTime(0.9, t + d * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05); o.connect(a).connect(g).connect(k.out); for (const n of [o, rough]) { n.start(t); n.stop(t + d + 0.08); } k.hiss(t, d * 0.8, 0.35, 'bandpass', 1900, 1300, 2, 0.03); } }],
+  splash: [1.5, 0.75, 2, 0.15, (k) => { k.tone(0, 0.16, 0.8, 130, 48); k.hiss(0, 0.35, 1, 'lowpass', 3600, 500, 0.7, 0.012); k.hiss(0.07, 0.8, 0.45, 'highpass', 2400, 4200, 0.6, 0.06); for (let i = 0; i < 16; i++) { const f = rnd(420, 1300); k.tone(0.2 + rnd(0, 0.75), 0.05, rnd(0.05, 0.2), f, f * 1.7); } }],
+  boathorn: [2.6, 0.6, 1, 0.45, (k) => { for (const [f, v] of [[116, 0.5], [146.5, 0.34], [232.6, 0.18]]) { const g = k.c.createGain(), o = k.c.createOscillator(), b = k.filt('lowpass', 780, 0.9); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.95, 0); o.frequency.linearRampToValueAtTime(f, 0.18); g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(v, 0.14); g.gain.setValueAtTime(v, 1.5); g.gain.linearRampToValueAtTime(0, 1.85); o.connect(b).connect(g).connect(k.out); o.start(0); o.stop(1.9); } k.hiss(0, 1.4, 0.06, 'bandpass', 900, 700, 1, 0.15); }],
+  bushorn: [1, 0.55, 1, 0.12, (k) => { for (const [t, d] of [[0, 0.16], [0.26, 0.4]]) for (const f of [311, 392]) { const g = k.c.createGain(), o = k.c.createOscillator(), b = k.filt('lowpass', 1900, 1); o.type = 'sawtooth'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.4, t + 0.015); g.gain.setValueAtTime(0.4, t + d); g.gain.linearRampToValueAtTime(0, t + d + 0.05); o.connect(b).connect(g).connect(k.out); o.start(t); o.stop(t + d + 0.06); } }],
+  breath: [1.5, 0.32, 2, 0, (k, i) => { const m = i ? 1.08 : 1; for (const [t, d, f1, f2, v] of [[0, 0.24, 900, 1700, 0.5], [0.36, 0.3, 1300, 620, 0.8], [0.8, 0.2, 950, 1750, 0.4], [1.1, 0.26, 1250, 640, 0.6]]) { k.hiss(t, d * 0.55, v, 'bandpass', f1 * m, f2 * m, 1.3, d * 0.45); k.hiss(t, d * 0.5, v * 0.3, 'bandpass', 2900 * m, 2300 * m, 2, d * 0.45); } }],
   // music parts
   mkick: [0.4, 0.85, 1, 0, (k) => { k.tone(0, 0.26, 1, 135, 41); k.hiss(0, 0.012, 0.4, 'lowpass', 3500); }],
   mtom: [0.45, 0.6, 1, 0.15, (k) => { k.tone(0, 0.3, 1, 150, 84); k.hiss(0, 0.05, 0.35, 'lowpass', 1300, 300); }],
@@ -94,7 +100,7 @@ const R = {
   mbass: [0.42, 0.55, 1, 0, (k) => { k.tone(0, 0.32, 0.6, 55, 55, 'sawtooth', 0.006, 330); k.tone(0, 0.34, 0.7, 55); }],
   mstab: [0.75, 0.35, 1, 0.4, (k) => [220, 261.6, 329.6].forEach((f) => k.tone(0, 0.42, 0.3, f, f, 'sawtooth', 0.008, 1500))],
 };
-const ALIAS = { trainhorn: 'tram', horntram: 'tram', cable: 'cablegrab', city: 'gate', hurt: 'impact', use: 'tap', trapfire: 'barricade', done: 'win', beep: 'count', carhorn: 'horn', crossing: 'bell', gun: 'near', truck: 'truckpass', oilslip: 'slip', ui: 'tap' };
+const ALIAS = { corbeau: 'crow', boat: 'boathorn', bus: 'bushorn', recover: 'breath', trainhorn: 'tram', horntram: 'tram', cable: 'cablegrab', city: 'gate', hurt: 'impact', use: 'tap', trapfire: 'barricade', done: 'win', beep: 'count', carhorn: 'horn', crossing: 'bell', gun: 'near', truck: 'truckpass', oilslip: 'slip', ui: 'tap' };
 export const sounds = Object.keys(R);
 
 /* ---------- offline rendering ---------- */
@@ -141,7 +147,7 @@ function shot(name, vol, pan, at, rate, bus, sweep) {
   if (pan && ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.setValueAtTime(clamp(pan, -1, 1), at); if (sweep) end.pan.linearRampToValueAtTime(clamp(-pan, -1, 1), at + s.buffer.duration); g.connect(end); }
   end.connect(bus); s.start(at); s.onended = () => end.disconnect();
 }
-const SAME = new Set(['bell', 'coin', 'count', 'go', 'win', 'lose', 'checkpoint', 'trap', 'tap', 'horn', 'tram', 'mission', 'unlock', 'swap']), PASS = new Set(['carpass', 'truckpass', 'horn', 'near']), last = {};
+const SAME = new Set(['boathorn', 'bushorn', 'bell', 'coin', 'count', 'go', 'win', 'lose', 'checkpoint', 'trap', 'tap', 'horn', 'tram', 'mission', 'unlock', 'swap']), PASS = new Set(['carpass', 'truckpass', 'horn', 'near']), last = {};
 let run_ = 0; // consecutive coins climb the scale
 export function play(name, vol = 1, pan = 0) {
   if (!ctx || muted || ctx.state !== 'running' || !(vol > 0.02)) return; if (name === 'land' && drive.surface === 'street') name = 'landstreet'; name = ALIAS[name] || name; if (!R[name]) return;

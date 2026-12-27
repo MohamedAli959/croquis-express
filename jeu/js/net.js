@@ -2,7 +2,7 @@
 // Errors carry a text key ('err.…', see text.js) in e.message.
 import { BOTS, COLORS, PEOPLE, FREE_COLORS } from './game.js';
 
-export const MAX = 6, VERSION = 3;
+export const MAX = 6, VERSION = 4;
 export const available = () => !!globalThis.RTCPeerConnection && !/claude/.test(location.hostname);
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), clock = () => performance.now();
 const oops = (key, status) => Object.assign(new Error(key), { status });
@@ -63,7 +63,7 @@ export class Guest {
 }
 
 const cleanName = (n) => String(typeof n === 'string' ? n : '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12);
-const isC = (c) => Number.isInteger(c) && c >= 0 && c < COLORS.length, isP = (p) => Number.isInteger(p) && p >= 0 && p < PEOPLE;
+const isC = (c) => Number.isInteger(c) && c >= 0 && c < COLORS.length;
 /* One multiplayer room, from the lobby to the rematch. Drives game.reset(), game.tell, game.unpack() and game.hear().
    on: lobby(state) whenever something changes, start({me, role}) after game.reset(), left(player) , lost(key), slow(bool) */
 export class Room {
@@ -77,9 +77,9 @@ export class Room {
   get pick() { if (typeof this.saboteur !== 'object') return this.saboteur; const i = this.players.indexOf(this.saboteur); return i < 0 ? 'random' : i; }
   tellLobby() { this.on.lobby?.(this.state); }
   share() { if (this.host && this.phase === 'room') for (const [i, p] of this.players.entries()) if (p.link) { const { code, ...s } = this.state; p.link.send({ k: 'lobby', ...s, host: false, error: '', me: i }); } this.tellLobby(); }
-  /* Wished colour and person, before or in the lobby. The host has the last word: a colour belongs to one player only. */
-  dress({ c, p } = {}) { this.look = { ...this.look, ...(isC(c) ? { c } : {}), ...(isP(p) ? { p } : {}) }; if (this.phase !== 'room') return; if (this.host) { this.wear(this.players[0], this.look); this.share(); } else this.net.send({ k: 'dress', ...this.look }); }
-  wear(q, { c, p } = {}) { const free = (k) => !this.players.some((o) => o !== q && o.c === k); if (isP(p)) q.p = p; if (isC(c) && free(c)) q.c = c; if (q.c === undefined) q.c = COLORS.findIndex((_, k) => free(k)); if (q.p === undefined) q.p = q.c % PEOPLE; return q; }
+  /* Wished colour (the person follows from it: p = c % 6), before or in the lobby. The host has the last word: a colour belongs to one player only. */
+  dress({ c } = {}) { if (isC(c)) this.look = { c }; if (this.phase !== 'room') return; if (this.host) { this.wear(this.players[0], this.look); this.share(); } else this.net.send({ k: 'dress', ...this.look }); }
+  wear(q, { c } = {}) { const free = (k) => !this.players.some((o) => o !== q && o.c === k); if (isC(c) && free(c)) q.c = c; if (q.c === undefined) q.c = COLORS.findIndex((_, k) => free(k)); q.p = q.c % PEOPLE; return q; }
   fail(key) { this.leave(); this.error = key; this.tellLobby(); }
   async create(name, look) {
     if (look) this.dress(look);
@@ -87,7 +87,7 @@ export class Room {
     n = this.net = new this.deps.Host({ trouble: (key) => { if (mine() && this.phase === 'room' && this.error !== key) { this.error = key; this.tellLobby(); } }, leave: (l) => mine() && this.gone(l), msg: (m, l) => mine() && this.fromGuest(m, l) });
     try { await n.create(); if (!mine()) return n.close(); this.players = [this.wear({ name: cleanName(name) || 'Joueur', link: null }, this.look)]; this.me = 0; this.phase = 'room'; this.tellLobby(); } catch (e) { if (mine()) this.fail(e.message.startsWith('err.') ? e.message : 'err.server'); }
   }
-  async join(name, code, look) { // look: {c, p, role}
+  async join(name, code, look) { // look: {c, role}
     const role = typeof look === 'string' ? look : look?.role; if (look && typeof look === 'object') { this.leave(); this.dress(look); }
     this.leave(); this.phase = 'joining'; this.tellLobby(); let n; const mine = () => this.net === n;
     n = this.net = new this.deps.Guest({ lost: () => { if (mine()) { this.fail('err.lost'); this.on.lost?.('err.lost'); } }, msg: (m) => mine() && this.fromHost(m) });
@@ -117,11 +117,11 @@ export class Room {
     if (m.k === 'no') return this.fail(m.why === 'started' ? 'err.started' : m.why === 'full' ? 'err.full' : 'err.connect');
     if (m.k === 'lobby') {
       if (!Array.isArray(m.players) || !m.players.length || m.players.length > MAX || !m.players[m.me]) return; const back = this.phase !== 'room'; this.phase = 'room'; this.me = m.me; this.bots = !!m.bots;
-      this.players = m.players.map((p) => ({ name: cleanName(p?.name) || 'Joueur', c: isC(p?.c) ? p.c : 0, p: isP(p?.p) ? p.p : 0 })); this.saboteur = this.players[m.saboteur] || (m.saboteur === 'cpu' || m.saboteur === 'none' ? m.saboteur : 'random'); if (back) this.game.tell = () => {}; return this.tellLobby();
+      this.players = m.players.map((p) => ({ name: cleanName(p?.name) || 'Joueur', c: isC(p?.c) ? p.c : 0, p: isC(p?.c) ? p.c % PEOPLE : 0 })); this.saboteur = this.players[m.saboteur] || (m.saboteur === 'cpu' || m.saboteur === 'none' ? m.saboteur : 'random'); if (back) this.game.tell = () => {}; return this.tellLobby();
     }
     if (m.k === 'go') {
       if (!Number.isInteger(m.seed) || !Array.isArray(m.roster) || m.roster.length > MAX || !m.roster[m.you] || m.roster.filter((q) => q?.role === 'saboteur').length > 1) return;
-      return this.begin(m.seed, m.roster.map((q) => ({ name: cleanName(q?.name) || 'Joueur', c: isC(q?.c) ? q.c : 0, p: isP(q?.p) ? q.p : 0, bot: !!q?.bot, role: q?.role === 'saboteur' ? 'saboteur' : 'runner' })), m.you, m.saboteur === 'none');
+      return this.begin(m.seed, m.roster.map((q) => ({ name: cleanName(q?.name) || 'Joueur', c: isC(q?.c) ? q.c : 0, p: isC(q?.c) ? q.c % PEOPLE : 0, bot: !!q?.bot, role: q?.role === 'saboteur' ? 'saboteur' : 'runner' })), m.you, m.saboteur === 'none');
     }
     if (!this.racing) return; const g = this.game;
     if (m.k === 's') { if (g.t > 0 && !g.over && Number.isFinite(m.t) && m.t >= 0) { const d = m.t + this.net.link.rtt / 2 - g.t; g.t = Math.max(0, g.t + (Math.abs(d) > 1 ? d : d * 0.08)); } g.unpack(m, null); }
