@@ -73,5 +73,5 @@ h1,h2{font:400 clamp(58px,17vw,120px)/.86 "Saira Stencil One",Impact,sans-serif;
 <section class="screen" id="end"><h2 id="endTitle"></h2><p id="endText"></p><ol id="board" hidden></ol><p id="waitHost" hidden>L’hôte peut relancer une course.</p><div id="stats"></div><div class="row"><button class="cta" id="again">Rejouer</button><button class="plain" id="home">Menu</button></div></section>
 <section id="pause" hidden><h2 id="pauseTitle">Pause</h2><button class="cta" id="resume">Reprendre</button><button class="plain" id="quit">Quitter la partie</button></section>
 <script>addEventListener('error',e=>{if(document.body.dataset.mode==='load'&&(e.message||e.target.tagName==='SCRIPT'))document.getElementById('record').textContent='Le jeu n’a pas pu démarrer sur ce navigateur ('+(e.message||'chargement')+').'},true);</script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="/jeu/js/main.js"></script>
 </body></html>
