@@ -73,5 +73,5 @@ Petite appli indépendante de « Nous Deux », sur la même adresse : elle prév
 
 - `visa/` : l'appli à installer sur l'écran d'accueil ; `api/visa.js` : lecture de la source et envoi des notifications.
 - Source : l'état public de [Rendez-vous Visa](https://rendez-vous-visa.com/llms.txt). Usage personnel, 20 appareils maximum.
-- **À configurer une fois** : un planificateur gratuit (ex. cron-job.org) doit ouvrir `https://croquis-express.vercel.app/api/visa?tick=1` chaque minute. Sans lui, pas d'alerte quand l'appli est fermée (l'appli l'affiche).
+- Vérification automatique : `.github/workflows/visa-alerte.yml`, toutes les 5 minutes au mieux (GitHub peut avoir du retard et suspend la tâche après 60 jours sans activité sur le dépôt). Pour une vérification chaque minute, faire ouvrir `https://croquis-express.vercel.app/api/visa?tick=1` par un planificateur comme cron-job.org.
 - Test : `node --test test/visa.test.js`.
