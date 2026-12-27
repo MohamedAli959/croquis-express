@@ -72,7 +72,7 @@ function finish(res) {
   mode = 'end'; endT = 0; slow = 0.45; A.setSpeed(0); A.music(false); A.play(res.won || (res.kind === 'solo' && res.score > ui.best) ? 'win' : 'lose', 0.9); const solo_ = res.kind === 'solo', best = ui.best, record = solo_ && res.score > best; if (record) ui.setBest(res.score);
   ui.end({ ...res, multi: !!room.net, host: room.host, best, record }); setTimeout(() => mode === 'end' && ui.screen('end'), 1500);
 }
-function toMenu(lobby) { game.reset({ seed: 7 + ((Math.random() * 1e6) | 0), me: 0, host: true, mode: 'solo', roster: [{ name: '', c: 0, bot: false, local: true, role: 'runner' }] }); mode = 'menu'; resize(); paused = false; slow = 1; A.music(false); A.setSpeed(0); ui.net(null); if (lobby) ui.screen('lobby'); else ui.screen('menu'); }
+function toMenu(lobby) { game.reset({ seed: 7 + ((Math.random() * 1e6) | 0), me: 0, host: true, mode: 'solo', roster: [{ name: '', c: 0, bot: false, local: true, role: 'runner' }] }); mode = 'menu'; pointed = false; resize(); paused = false; slow = 1; A.music(false); A.setSpeed(0); ui.net(null); if (lobby) ui.screen('lobby'); else ui.screen('menu'); }
 function quit() { room.leave(); clearHash(); toMenu(); }
 function pause(p) { if (mode !== 'play' && mode !== 'count') return; if (p) { if (!room.net) { paused = true; A.setSpeed(0); A.music(false); } ui.screen('pause', { multi: !!room.net }); } else { paused = false; if (mode === 'play') A.music(true, 0.4); ui.screen(game.me.role === 'saboteur' ? 'sab' : 'play'); } }
 const clearHash = () => location.hash && history.replaceState(null, '', location.pathname + location.search);
@@ -138,6 +138,12 @@ function people(dt) {
     if (r.safe > 0 && r.alive && !menu) p.root.visible = Math.sin(r.safe * 34) > -0.55; // blinks while protected
   }
 }
+/* The saboteur shows up on the roof ahead during the countdown, points at the runners and vanishes. */
+const VILLAIN = { alive: true, air: false, slide: 0, stun: 0, vy: 0, lane: 1, x: 0, tx: 0, mul: 1, shield: 0, turbo: 0, y: ROOF, ground: ROOF, lives: 3, c: 0 }; let pointed = false;
+function villain(dt) {
+  const s = game.focus.s + 9, l = game.focus.lane === 1 ? 2 : 1, x = LANES[l], y = Math.max(0, game.heightAt(l, s)); if (mode !== 'count') { if (pointed) { pointed = false; fx.burst(x, y, -s, 12); for (let i = 0; i < 10; i++) fx.bank(x + rnd(-0.4, 0.4), y + rnd(0.2, 1.8), -s); } return; }
+  boss.root.visible = true; boss.root.position.set(x, y, -s); boss.root.rotation.y = Math.PI + (x - game.focus.x) * 0.1; if (!pointed && count < 1.9) { pointed = true; boss.point(); } boss.update(VILLAIN, dt, 0, { menu: true });
+}
 /* ---------- Camera ---------- */
 const P = new THREE.Vector3(), L = new THREE.Vector3();
 function moveCamera(dt) {
@@ -158,9 +164,10 @@ function moveCamera(dt) {
 function update(dt) {
   if (mode === 'count') { const a = Math.ceil(count); count -= dt; const b = Math.ceil(count); if (a !== b || a > 3) { if (count > 0) { ui.big(String(Math.min(3, Math.max(1, b)))); A.play('count'); } else { mode = 'play'; ui.big('big.go'); A.play('go'); A.music(true, 0.35); if (game.me.role === 'runner') ui.hint('hud.hint', 5000); } } }
   else if (mode === 'play' || mode === 'end') { if (!game.over) game.step(dt); }
-  const f = game.focus; people(dt); draw(dt); fx.update(dt); moveCamera(dt); world.update(camS, dt, game.t, game); const h = (innerHeight * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360)); fx.smoke.m.uniforms.h.value = fx.glow.m.uniforms.h.value = h;
+  const f = game.focus; people(dt); villain(dt); draw(dt); fx.update(dt); moveCamera(dt); world.update(camS, dt, game.t, game); const h = (innerHeight * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360)); fx.smoke.m.uniforms.h.value = fx.glow.m.uniforms.h.value = h;
+  if (mode === 'play' || mode === 'count') { if (game.me.role === 'saboteur') ui.sab(game); else ui.hud(game); }
   if (mode === 'play') {
-    if (game.me.role === 'saboteur') ui.sab(game); else ui.hud(game); const own = game.playing; A.setSpeed(game.v * f.mul, f.air ? 'air' : f.ground < 0.5 ? 'street' : 'roof', own && !(f.slide > 0));
+    const own = game.playing; A.setSpeed(game.v * f.mul, f.air ? 'air' : f.ground < 0.5 ? 'street' : 'roof', own && !(f.slide > 0));
     let near = 99; for (const c of game.crossings) if (c.s + c.len > f.s) { near = c.s - f.s; break; } if (near < 45 && (bells -= dt) <= 0) { bells = 0.5; A.play('bell', 0.35 * clamp(1 - near / 60, 0, 1)); }
   }
 }
