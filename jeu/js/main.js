@@ -100,7 +100,7 @@ function draw(dt) {
   }
   for (const o of game.obstacles) { if (o.gone || o.s < camS - 12 || o.s > to) continue; put(props[o.type], LANES[o.lane], o.y ?? ROOF, o.s, o.type === 'barrierarm' && o.lane === 2 ? 0 : 0); }
   for (const i of game.items) if (!i.dead && i.s > camS - 8 && i.s < to) put(props.crate, i.x, i.y - 0.4 + Math.sin(t0 * 3 + i.s) * 0.08, i.s, t0 * 1.4);
-  for (const c of game.coins) if (!c.dead && c.s > camS - 6 && c.s < camS + 95) put(props.coin, c.x, c.y, c.s, t0 * 3.2 + c.s * 0.3);
+  for (const c of game.coins) if (!c.dead && c.s > camS - 1.5 && c.s < camS + 95) put(props.coin, c.x, c.y, c.s, t0 * 3.2 + c.s * 0.3);
   for (let i = flying.length; i--; ) { const f = flying[i]; f.t += dt; const k = f.t / 0.45; if (k >= 1) { flying.splice(i, 1); continue; } put(props.flash, f.from.x + (f.to.x - f.from.x) * k, f.from.y + 1.4 + Math.sin(k * Math.PI) * 1.8, f.from.s + (f.to.s - f.from.s) * k, 0, t0 * 14); }
   traffic(t0); trapsFx(t0, dt);
   for (const set of [wagons, wagonsFar, props, cars]) for (const k in set) set[k].end(); for (const k in wheels) for (const w of wheels[k]) w.s.end();
@@ -121,7 +121,7 @@ function trapsFx(t0, dt) {
   for (const p of game.traps) {
     const x = LANES[p.lane], left = p.arm - t0, k = clamp(1 - left / 1.1, 0, 1); if (p.s < camS - 30) continue;
     if (p.type === 'barricade') { const drop = left > 0.18 ? 0 : clamp((0.18 - left) / 0.18, 0, 1); put(props.barricade, x, ROOF + (1 - drop * drop) * 7, p.s, 0, (1 - drop) * 0.25); }
-    if (p.type === 'oil') { O.position.set(x, ROOF + 0.035, -p.s - p.len / 2); O.rotation.set(0, p.id, 0); O.scale.setScalar(0.3 + 0.7 * k); O.updateMatrix(); props.oil?.add(O.matrix); O.scale.setScalar(1); }
+    if (p.type === 'oil') { O.position.set(x, ROOF + 0.05, -p.s - (p.len * (0.7 - 0.7 * k)) / 2); O.rotation.set(0, 0, 0); O.scale.set(0.86 * (0.3 + 0.7 * k), 1, 0.3 + 0.7 * k); O.updateMatrix(); props.oil?.add(O.matrix); O.scale.setScalar(1); }
     if (p.type === 'arc') { const n = left > 0 ? (Math.random() < k * 0.7 ? 1 : 0) : 5; for (let i = 0; i < n; i++) { const s = p.s + rnd(0, p.len); fx.arcs.bolt(x + rnd(-0.1, 0.1), 6.3, -s, x + rnd(-1.1, 1.1), left > 0 ? rnd(5, 5.8) : ROOF + 0.03, -s + rnd(-1, 1), left > 0 ? 0.018 : 0.035); if (left <= 0) { fx.glow.add(x, 5, -s, 0, 0, 0, 3.4, 0, 0.08, [0.35, 0.5, 1], 0.8); if (Math.random() < 0.3) fx.spark(x + rnd(-1, 1), ROOF + 0.1, -s, 3, [1.4, 1.8, 3]); } } }
     if (p.type === 'smoke' && t0 < p.end) { const want = dt * (left > 0 ? 40 : 95); for (let i = Math.floor(want + Math.random()); i--; ) fx.bank(rnd(-5.4, 5.4), ROOF + rnd(0.2, 2.2), -p.s - rnd(0, p.len)); }
   }
@@ -129,7 +129,7 @@ function trapsFx(t0, dt) {
 function people(dt) {
   const menu = mode === 'menu'; men.forEach((p) => (p.root.visible = false)); shieldMesh.forEach((m) => (m.visible = false)); boss.root.visible = false;
   for (const r of game.racers) {
-    const p = men[r.c]; if (!p || r.s < camS - 14 || r.s > camS + 120) continue; if (!r.alive) r.deadT = (r.deadT || 0) + dt; else r.deadT = 0; if (r.deadT > 4) continue;
+    const p = men[r.c]; if (!p || (mode !== 'menu' && game.me.role === 'runner' && r !== game.focus && r.s < camS - 2.4) || r.s < camS - 14 || r.s > camS + 120) continue; if (!r.alive) r.deadT = (r.deadT || 0) + dt; else r.deadT = 0; if (r.deadT > 4) continue;
     p.root.visible = true; p.root.position.set(r.x, r.y, -r.s); const run = mode === 'count' || menu || paused ? 0 : game.v * r.mul; p.update(r, dt, r.alive ? run : 0, { menu: menu || mode === 'count', win: r.done || (game.over && game.result?.winner === 'runners') });
     if (menu) p.root.rotation.y = Math.PI * 0.86; else { p.root.rotation.y = r.done && run < 2 ? damp(p.root.rotation.y, Math.PI, 5, dt) : clamp((r.x - r.tx) * 0.11, -0.4, 0.4); }
     if (r.alive && r.shield > 0) { const m = shieldMesh[r.c]; m.visible = true; m.position.set(r.x, r.y + 0.95, -r.s); m.material.uniforms.a.value = r.shield < 1.5 ? 0.4 + 0.6 * Math.abs(Math.sin(r.shield * 9)) : 1; }

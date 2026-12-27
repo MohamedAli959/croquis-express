@@ -69,6 +69,6 @@ L'appli accueille plusieurs couples, chacun dans son **espace** privé (données
 
 ## Dernier Debout (`/jeu/`)
 
-Jeu de course 3D, seul ou jusqu'à 6 avec un code. Fichiers : `jeu/` (page) et `api/jeu.js` (mise en relation des téléphones ; la course passe ensuite en direct entre eux, en WebRTC).
+Course 3D sur les toits de trains en marche vers la gare, avec des passages à niveau où passent des voitures. Seul, ou jusqu'à 6 avec un code ; l'un des joueurs est le saboteur et pose des pièges. Modèles et textures : créations originales et sources CC0, dans `jeu/assets/`. Fichiers : `jeu/` (page) et `api/jeu.js` (mise en relation des téléphones ; la course passe ensuite en direct entre eux, en WebRTC).
 Totalement séparé de « Nous Deux » : ses clés Redis commencent par `jeu:` et expirent après une heure.
 Si certains réseaux mobiles bloquent la connexion directe, un relais peut être ajouté avec `TURN_URLS`, `TURN_USERNAME` et `TURN_CREDENTIAL`.
