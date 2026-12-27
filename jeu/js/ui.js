@@ -8,7 +8,7 @@ const icon = (id, cls = '') => { const s = document.createElementNS(NS, 'svg'), 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const store = { get(k) { try { return JSON.parse(localStorage['debout-' + k]); } catch { return undefined; } }, set(k, v) { try { localStorage['debout-' + k] = JSON.stringify(v); } catch { /* storage blocked */ } } };
 
-export const COLORS = ['#f4b400', '#2f86eb', '#22a35a', '#ee6a1f', '#c23f95', '#7fd4e6'];
+export const COLORS = ['#f47a1f', '#22b050', '#eceef0', '#e02424', '#2f62ee', '#9a3fdc'];
 export const TRAPS = ['barricade', 'arc', 'smoke', 'oil', 'decouple'];
 const COST = { barricade: 30, arc: 35, smoke: 25, oil: 20, decouple: 45 }, COOL = { barricade: 1.5, arc: 4, smoke: 7, oil: 2, decouple: 6 }; // fallbacks; game.cost and game.cool lead
 const ARM = 1.1, LANE_X = 3.6;

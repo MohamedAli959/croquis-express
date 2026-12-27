@@ -24,7 +24,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1200); scene.add(camera);
 const steps = [['high', 2], ['mid', 1.75], ['mid', 1.4], ['low', 1.25], ['low', 1], ['low', 0.8]]; let level = clamp(+(params.get('q') ?? 1), 0, 5), world = null;
 const portrait = () => camera.aspect < 0.85;
-function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, steps[level][1])); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.clearViewOffset(); if (game?.me.role === 'saboteur' && mode !== 'menu') { const w = innerWidth, h = innerHeight; camera.setViewOffset(w, h, portrait() ? 0 : w * 0.06, portrait() ? h * 0.27 : 0, w, h); } camera.updateProjectionMatrix(); } // the saboteur's panel covers the bottom
+function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, steps[level][1])); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.clearViewOffset(); if (game?.me.role === 'saboteur' && mode !== 'menu') { const w = innerWidth, h = innerHeight; camera.setViewOffset(w, h, portrait() ? 0 : w * -0.02, portrait() ? h * 0.27 : 0, w, h); } camera.updateProjectionMatrix(); } // the saboteur's panel covers the bottom
 var game, mode;
 addEventListener('resize', resize); resize();
 
@@ -148,7 +148,7 @@ function moveCamera(dt) {
     let ahead = 99; for (const c of game.crossings) if (c.s + c.len > f.s) { ahead = c.s - f.s; break; } camK = damp(camK, ahead < 24 ? 1 : 0, 2.6, dt); // stand back to show the cars
     const intro = mode === 'count' ? clamp((count - 0.6) / 2.4, 0, 1) ** 2 : 0, hop = (f.y - Math.max(0, f.ground)) * 0.28;
     P.set(camX * (1 - camK * 0.35) + intro * 3.4, camY + (p ? 4.35 : 3.7) + camK * (p ? 2.6 : 1.4) + hop - intro * 2.4, -camS + (p ? 5.9 : 5.6) + camK * (p ? 3.4 : 2) - intro * 10.5); L.set(camX * (0.85 - camK * 0.35), camY + (p ? 1.2 : 1.35) + hop * 0.6 + intro * 0.2, -camS - (p ? 6.5 : 8) + intro * 6);
-    if (sab) { P.set(camX, camY + 9.5, -camS + 11); L.set(camX * 0.5, camY, -camS - 16); } fov = (p ? 70 : 54) + camK * 8 + (game.v - 17) * 0.45 + (f.turbo > 0 && !calm ? 9 : 0);
+    if (sab) { P.set(camX, camY + (p ? 10.5 : 9.5), -camS + (p ? 15 : 12)); L.set(camX * 0.5, camY, -camS - (p ? 9 : 14)); } fov = (p ? 70 : 54) + camK * 8 + (game.v - 17) * 0.45 + (f.turbo > 0 && !calm ? 9 : 0);
     if (mode === 'end') { endT += dt; if (f.done || game.over) { const a = Math.min(endT * 0.25, 0.8); P.x += Math.sin(a) * 2.4; P.y -= a * 1.2; } }
   }
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = damp(camera.fov, fov, 5, dt); camera.updateProjectionMatrix(); }
@@ -167,7 +167,7 @@ function update(dt) {
 let lastT = 0, acc = 0, frames = 0;
 function measure(raw) { if (document.hidden || raw > 0.4 || mode === 'load') return; acc += raw; if (++frames < 80) return; const fps = frames / acc; acc = frames = 0; if (fps > 48 || level >= steps.length - 1 || params.has('q')) return; level++; world.setQuality(steps[level][0]); resize(); }
 function frame(now) { requestAnimationFrame(frame); const raw = (now - lastT) / 1000; lastT = now; if (window.jeu.hold) return; measure(raw); room.tick(Math.min(raw, 0.25)); if (paused) return; update(Math.min(raw, 0.05) * slow); renderer.render(scene, camera); }
-window.jeu = { snap: () => { camS = game.focus.s; camX = game.focus.x * 0.72; }, game, room, ui, act, update, solo, begin, scene, camera, renderer, render: () => renderer.render(scene, camera), get mode() { return mode; }, set mode(m) { mode = m; }, hold: false };
+window.jeu = { snap: () => { camS = game.focus.s; camX = game.focus.x * 0.72; camY = Math.min(game.focus.ground, ROOF); camK = game.crossings.some((c) => c.s + c.len > camS && c.s - camS < 24) ? 1 : 0; }, game, room, ui, act, update, solo, begin, scene, camera, renderer, render: () => renderer.render(scene, camera), get mode() { return mode; }, set mode(m) { mode = m; }, hold: false };
 
 try {
   await load(); toMenu(); update(0.016); renderer.compile(scene, camera); ui.load(1); const code = location.hash.slice(1).toUpperCase(); if (/^[A-Z]{4}$/.test(code)) ui.openLobby(code); if (!window.RTCPeerConnection) ui.setMultiplayer(false);

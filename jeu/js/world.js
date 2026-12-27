@@ -328,7 +328,10 @@ export async function createWorld({ scene, renderer, loadGLB, quality = 'mid' })
     addKit('trackFar', [[b.geometry(), city, new THREE.Matrix4()]], 90, false); }
   if (node('track')) addKit('track', strip(node('track')), 12, false);
   if (node('track_lo') || node('track')) addKit('trackLo', strip(node('track_lo') || node('track')), 24, false);
-  if (node('mast')) addKit('mast', strip(node('mast')), 12, true);
+  if (node('mast')) { // anything between the camera and the runner dissolves
+    const parts = strip(node('mast')); for (const q of parts) { q[1] = q[1].clone(); q[1].onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (smoothstep(6.5, 11., vViewPosition.z) <= fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(.0671, .00584))))) discard;'); }; q[1].customProgramCacheKey = () => 'mast'; }
+    addKit('mast', parts, 12, true);
+  }
   if (node('buffer')) addKit('buffer', strip(node('buffer')), 3, true);
   if (node('wires')) { // thin wires: dissolve near the camera, which rides at about their height
     const parts = strip(node('wires')); for (const q of parts) { q[1] = q[1].clone(); q[1].transparent = true; q[1].onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= smoothstep(9., 24., vViewPosition.z) * .85;'); }; }

@@ -37,7 +37,7 @@ const FR = {
   'big.go': 'Cours !', 'big.out': 'Éliminé', 'big.arrived': 'En gare !',
   // feed ({who} is the runner; .me when it is you)
   'feed.hurt': '{who} perd une vie', 'feed.hurt.me': 'Tu perds une vie', 'feed.fall': '{who} tombe entre deux wagons', 'feed.fall.me': 'Tu tombes entre deux wagons', 'feed.carhit': '{who} se fait renverser', 'feed.carhit.me': 'Tu t’es fait renverser',
-  'feed.out': '{who} est éliminé', 'feed.out.me': 'Tu es éliminé', 'feed.done': '{who} arrive en gare', 'feed.done.me': 'Tu arrives en gare', 'feed.jam': '{who} brouille le saboteur', 'feed.jam.me': 'Saboteur brouillé 5 s',
+  'feed.out': '{who} est éliminé', 'feed.out.me': 'Tu es éliminé', 'feed.done': '{who} arrive en gare', 'feed.done.me': 'Tu arrives en gare', 'feed.jam': '{who} brouille le saboteur', 'feed.jam.me': 'Saboteur brouillé 5 s',
   'feed.flash': '{who} aveugle {to}', 'feed.block': '{who} encaisse avec son bouclier', 'feed.block.me': 'Ton bouclier a tenu', 'feed.left': '{who} a quitté la partie', 'feed.takeover': 'L’ordinateur devient le saboteur', 'feed.trap': 'Le saboteur pose un piège', 'feed.checkpoint': 'Encore {n} m',
   // saboteur
   'sab.title': 'Tu es le saboteur', 'sab.goal': 'Gare à {n} m', 'sab.how': 'Choisis un piège, puis touche une voie', 'sab.energy': 'Énergie', 'sab.jam': 'Commandes brouillées', 'sab.lane': 'Poser sur la voie {n}', 'sab.no.poor': 'Pas assez d’énergie', 'sab.no.cool': 'Ce piège se recharge', 'sab.no.close': 'Trop près d’un coureur', 'sab.no.blocked': 'Il faut leur laisser un passage', 'sab.no.place': 'Impossible de le poser ici',
@@ -77,7 +77,7 @@ const EN = {
   'warn.barricade': 'Barricade: jump!', 'warn.arc': 'Electric arc: change track!', 'warn.smoke': 'Smoke ahead', 'warn.oil': 'Oil: avoid it!', 'warn.decouple': 'Wagon uncoupled: change track!',
   'big.go': 'Run!', 'big.out': 'Out', 'big.arrived': 'Arrived!',
   'feed.hurt': '{who} loses a life', 'feed.hurt.me': 'You lose a life', 'feed.fall': '{who} falls between wagons', 'feed.fall.me': 'You fall between wagons', 'feed.carhit': '{who} is hit by a car', 'feed.carhit.me': 'You were hit by a car',
-  'feed.out': '{who} is out', 'feed.out.me': 'You are out', 'feed.done': '{who} reaches the station', 'feed.done.me': 'You reach the station', 'feed.jam': '{who} jams the saboteur', 'feed.jam.me': 'Saboteur jammed for 5 s',
+  'feed.out': '{who} is out', 'feed.out.me': 'You are out', 'feed.done': '{who} reaches the station', 'feed.done.me': 'You reach the station', 'feed.jam': '{who} jams the saboteur', 'feed.jam.me': 'Saboteur jammed for 5 s',
   'feed.flash': '{who} blinds {to}', 'feed.block': '{who} is saved by a shield', 'feed.block.me': 'Your shield held', 'feed.left': '{who} left the game', 'feed.takeover': 'The computer takes over as saboteur', 'feed.trap': 'The saboteur sets a trap', 'feed.checkpoint': '{n} m to go',
   'sab.title': 'You are the saboteur', 'sab.goal': 'Station in {n} m', 'sab.how': 'Pick a trap, then tap a track', 'sab.energy': 'Energy', 'sab.jam': 'Controls jammed', 'sab.lane': 'Set on track {n}', 'sab.no.poor': 'Not enough energy', 'sab.no.cool': 'This trap is recharging', 'sab.no.close': 'Too close to a runner', 'sab.no.blocked': 'You must leave them a way through', 'sab.no.place': 'It cannot be set here',
   'sab.out': 'out', 'sab.done': 'arrived', 'sab.map': 'Tracks ahead of the runners',
