@@ -41,7 +41,7 @@ test("parcours complet", async () => {
   await tick(); await run(); assert.equal(sent.length, 0, "panne signalée une fois");
   setFeed("no_slot"); await tick(); await run();
   let s = (await call("/api/visa")).body; assert.equal(s.down, false); assert.equal(s.auto, true); assert(s.vapid);
-  now += 10 * 60e3; s = (await call("/api/visa")).body; assert.equal(s.auto, false, "planificateur arrêté : signalé");
+  now += 25 * 60e3; s = (await call("/api/visa")).body; assert.equal(s.auto, false, "planificateur arrêté : signalé");
 
   pushError = Object.assign(new Error("parti"), { statusCode: 410 }); await tick(); setFeed("available"); await run(); pushError = null;
   assert.equal((await call("/api/visa", { action: "test", sub })).statusCode, 404, "appareil disparu : retiré");

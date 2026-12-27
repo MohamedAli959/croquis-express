@@ -2,7 +2,7 @@
 /* Visa Alerte : surveille les rendez-vous de visa et envoie des notifications.
  * Source : état public publié par rendez-vous-visa.com (lecture automatique autorisée par son robots.txt).
  * GET  /api/visa          état actuel (rafraîchi au plus toutes les 20 s)
- * GET  /api/visa?tick=1   appelé chaque minute par un planificateur
+ * GET  /api/visa?tick=1   appelé par un planificateur (.github/workflows/visa-alerte.yml)
  * POST /api/visa          { action: subscribe | unsubscribe | test }
  * Clés Redis : visa:state, visa:cron, visa:lock, visa:subs, visa:vapid */
 const crypto = require("crypto");
@@ -13,6 +13,7 @@ const FEED = "https://rendez-vous-visa.com/api/slots-status.json";
 const FRESH = 20e3;          // âge maximum de l'état avant relecture
 const REPEAT = 15 * 60e3;    // rappel si le créneau est toujours vu ouvert
 const DOWN = 30 * 60e3;      // source muette : on prévient
+const AUTO = 20 * 60e3;       // planificateur considéré à l'arrêt au-delà
 const MAX_SUBS = 20;
 const TLS = { france: "https://visas-fr.tlscontact.com/", germany: "https://visas-de.tlscontact.com/" };
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
@@ -143,6 +144,6 @@ module.exports = async function handler(req, res) {
     const [raw, cron] = await db([["GET", "visa:state"], ["GET", "visa:cron"]]);
     let s = raw && JSON.parse(raw);
     if (!s || Date.now() - s.readAt > FRESH) s = await refresh();
-    return send(res, 200, { cats: s.cats, checkedAt: s.checkedAt, error: s.error || "", down: s.down, auto: Date.now() - Number(cron || 0) < 5 * 60e3, vapid: (await vapid()).publicKey });
+    return send(res, 200, { cats: s.cats, checkedAt: s.checkedAt, error: s.error || "", down: s.down, auto: Date.now() - Number(cron || 0) < AUTO, vapid: (await vapid()).publicKey });
   } catch (e) { return sendError(res, e); }
 };
