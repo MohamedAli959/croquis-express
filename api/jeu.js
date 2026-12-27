@@ -48,7 +48,7 @@ const ACTIONS = {
 module.exports = async function handler(req, res) {
   try {
     if (req.method !== "POST") fail(405, "Méthode non autorisée.");
-    const b = await readBody(req); if (!Object.hasOwn(ACTIONS, b.a)) fail(400, "Action inconnue.");
+    const b = await readBody(req).catch(() => null); if (!b || typeof b !== "object" || typeof b.a !== "string" || !Object.hasOwn(ACTIONS, b.a)) fail(400, "Action inconnue.");
     return send(res, 200, await ACTIONS[b.a](b, req));
   } catch (e) { return sendError(res, e); }
 };
