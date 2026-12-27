@@ -178,7 +178,7 @@ export function createUI(handlers = {}, { colors = COLORS } = {}) {
   const on = (id, fn) => { $(id).onclick = fn; };
   on('solo', () => call('onSolo')); on('friends', () => openLobby()); on('create', () => { const n = myName(); if (n) call('onCreate', n); }); on('join', join); on('lobbyBack', () => { call('onLeave'); L = { phase: 'door' }; lobby(); screen('menu'); });
   on('invite', () => call('onInvite')); on('start', () => call('onStart', { saboteur: L.saboteur ?? 'random', bots: L.bots !== false })); $('bots').onchange = (e) => config({ bots: e.target.checked });
-  $('name').onkeydown = (e) => e.key === 'Enter' && e.target.blur(); $('code').onkeydown = (e) => e.key === 'Enter' && join(); $('code').oninput = (e) => { e.target.value = e.target.value.replace(/[^a-z]/gi, '').toUpperCase(); };
+  $('name').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); }; $('code').onkeydown = (e) => { if (e.key === 'Enter') join(); }; // braces matter: returning false would block every other key $('code').oninput = (e) => { e.target.value = e.target.value.replace(/[^a-z]/gi, '').toUpperCase(); };
   on('resume', () => call('onResume')); on('quit', () => call('onQuit')); on('home', () => call('onQuit')); on('again', () => call('onRematch')); all('.pauseBtn').forEach((b) => (b.onclick = () => call('onPause')));
   $('item').addEventListener('pointerdown', (e) => { e.preventDefault(); call('onItem'); }); $('item').addEventListener('click', (e) => e.detail === 0 && call('onItem')); // detail 0 = keyboard or screen reader
   all('.mute').forEach((b) => (b.onclick = () => { muted = !muted; store.set('muted', muted); sound(); call('onMute', muted); }));
