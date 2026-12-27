@@ -4,7 +4,7 @@ let ctx, master, sfx, musicBus, beds, timer = 0, listening = false, broken = fal
 export let muted = false;
 const bank = new Map(), queue = [], VOL = 0.85;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), rnd = (a, b) => a + Math.random() * (b - a);
-const drive = { v: 0, surface: 'roof', steps: true, joint: 0, foot: 0, side: 1 };
+const drive = { v: 0, surface: 'roof', steps: true, joint: 0, foot: 0, side: 1, night: 0, zip: false };
 
 /* ---------- small synth used inside the offline renders ---------- */
 const NOISE = {}; // white and brown noise, shared between renders of the same rate
@@ -61,7 +61,16 @@ const R = {
   carpass: [1.6, 0.75, 3, 0, (k, i) => engine(k, 1.6, 14, 2.6, [82, 96, 71][i], 1)],
   truckpass: [2, 0.85, 1, 0, (k) => engine(k, 2, 12, 2.9, 46, 1.7)],
   horn: [1.35, 0.62, 2, 0.12, (k, i) => honk(k, 1.35, 14, 5, i ? [349, 440] : [415, 523])],
-  trainhorn: [1.9, 0.6, 1, 0.45, (k) => { [311, 370, 466].forEach((f) => { k.tone(0, 1.5, 0.22, f * 0.985, f, 'sawtooth', 0.12, 1500); k.tone(0, 1.5, 0.12, f * 1.004, f * 1.002, 'sawtooth', 0.12, 1500); }); k.hiss(0, 1.2, 0.08, 'bandpass', 1800, 1400, 0.8, 0.1); }],
+  tram: [1.3, 0.6, 1, 0.25, (k) => { for (const t of [0, 0.19]) { [1, 2.02, 2.99, 4.21, 5.4].forEach((p, i) => k.tone(t, 0.75 / (1 + i * 0.6), 0.5 / (1 + i * 0.9), 1046 * p)); k.hiss(t, 0.01, 0.5, 'highpass', 3500); } }], // the driver's foot bell, two strokes
+  cablegrab: [0.7, 0.7, 1, 0.15, (k) => { k.metal(0, 540, 0.3, 0.5, [1, 1.7, 2.6, 3.9]); k.hiss(0, 0.03, 0.8, 'bandpass', 2600, 1500); k.tone(0, 0.12, 0.6, 160, 80); k.hiss(0.03, 0.4, 0.3, 'bandpass', 1200, 3400, 4, 0.12); }],
+  cableoff: [0.55, 0.5, 1, 0.1, (k) => { k.metal(0, 760, 0.18, 0.4, [1, 1.6, 2.7]); k.hiss(0, 0.35, 0.5, 'bandpass', 1700, 500, 1, 0.03); }],
+  glue: [0.8, 0.6, 1, 0.05, (k) => { k.hiss(0, 0.1, 0.8, 'lowpass', 1100, 250); for (let i = 0; i < 6; i++) { const f = rnd(110, 210); k.tone(0.08 + i * 0.08, 0.09, 0.5, f, f * 1.9, 'triangle', 0.02); k.hiss(0.08 + i * 0.08, 0.05, 0.3, 'bandpass', rnd(500, 1100), undefined, 5, 0.02); } }],
+  paint: [0.8, 0.65, 1, 0.08, (k) => { k.hiss(0, 0.12, 0.3, 'bandpass', 500, 1500, 1, 0.08); k.hiss(0.13, 0.13, 1, 'lowpass', 2600, 350); k.tone(0.13, 0.1, 0.6, 210, 80); for (let i = 0; i < 9; i++) k.tone(0.2 + rnd(0, 0.35), 0.035, 0.22, rnd(500, 1000), rnd(1100, 1700)); }],
+  swap: [0.8, 0.5, 1, 0.25, (k) => { k.tone(0, 0.32, 0.35, 330, 990, 'triangle', 0.05); k.tone(0.14, 0.36, 0.35, 990, 330, 'triangle', 0.05); k.hiss(0, 0.5, 0.35, 'bandpass', 700, 3200, 2, 0.12); }],
+  combo: [0.4, 0.4, 1, 0.12, (k) => { k.tone(0, 0.2, 0.5, 880, 880, 'triangle'); k.tone(0.06, 0.26, 0.45, 1318, 1318, 'triangle'); }],
+  mission: [1.1, 0.5, 1, 0.3, (k) => [523, 659, 784, 1046].forEach((f, i) => { k.tone(i * 0.085, 0.45, 0.32, f, f, 'triangle'); k.tone(i * 0.085, 0.2, 0.1, f * 2.01); })],
+  unlock: [1.3, 0.55, 1, 0.35, (k) => { k.metal(0, 880, 0.12, 0.35); k.hiss(0.05, 0.03, 0.6, 'bandpass', 2400); [659, 988, 1318, 1976].forEach((f, i) => k.tone(0.14 + i * 0.07, 0.7, 0.26, f, f, 'triangle')); k.hiss(0.2, 0.7, 0.1, 'highpass', 6500); }],
+  gate: [1.6, 0.7, 1, 0.4, (k) => { k.hiss(0, 0.65, 0.7, 'bandpass', 260, 1100, 0.7, 0.35); k.hiss(0.35, 0.8, 0.4, 'lowpass', 700, 180, 0.8, 0.1); k.tone(0.3, 0.7, 0.4, 62, 48, 'sine', 0.12); }],
   trap: [0.42, 0.4, 1, 0.1, (k) => { for (const t of [0, 0.15]) { k.tone(t, 0.1, 0.5, 988, 980, 'square', 0.002, 2600); k.tone(t, 0.1, 0.3, 494, 490, 'square', 0.002, 1500); } }],
   arc: [1.3, 0.8, 2, 0.12, (k) => { const m = k.c.createGain(); m.connect(k.out); const b = kit(k.c, m); m.gain.setValueAtTime(1, 0); for (let t = 0; t < 1.1; t += rnd(0.012, 0.045)) m.gain.setValueAtTime(rnd(0.15, 1), t); b.tone(0, 1, 0.4, 100, 100, 'sawtooth', 0.004, 2400); b.tone(0, 1, 0.24, 200, 200, 'square', 0.004, 3800); b.hiss(0, 0.95, 0.5, 'highpass', 3500, 2600); for (let i = 0; i < 14; i++) k.hiss(rnd(0, 0.9), 0.014, rnd(0.4, 1), 'bandpass', rnd(2500, 6500), undefined, 1.5); k.hiss(0, 0.05, 1.1, 'highpass', 1200); }],
   barricade: [1.1, 0.95, 1, 0.25, (k) => { k.hiss(0, 0.12, 0.25, 'bandpass', 500, 1300, 1, 0.09); for (const [t, v] of [[0.16, 1], [0.29, 0.42], [0.37, 0.2]]) { k.tone(t, 0.18, v, 96, 40); k.hiss(t, 0.07, v * 0.9, 'lowpass', 2100, 260); k.metal(t, 168, 0.5 * v + 0.12, 0.34 * v); k.metal(t + 0.01, 431, 0.3, 0.16 * v); } }],
@@ -85,7 +94,7 @@ const R = {
   mbass: [0.42, 0.55, 1, 0, (k) => { k.tone(0, 0.32, 0.6, 55, 55, 'sawtooth', 0.006, 330); k.tone(0, 0.34, 0.7, 55); }],
   mstab: [0.75, 0.35, 1, 0.4, (k) => [220, 261.6, 329.6].forEach((f) => k.tone(0, 0.42, 0.3, f, f, 'sawtooth', 0.008, 1500))],
 };
-const ALIAS = { hurt: 'impact', use: 'tap', trapfire: 'barricade', done: 'win', beep: 'count', carhorn: 'horn', crossing: 'bell', gun: 'near', truck: 'truckpass', oilslip: 'slip', ui: 'tap' };
+const ALIAS = { trainhorn: 'tram', horntram: 'tram', cable: 'cablegrab', city: 'gate', hurt: 'impact', use: 'tap', trapfire: 'barricade', done: 'win', beep: 'count', carhorn: 'horn', crossing: 'bell', gun: 'near', truck: 'truckpass', oilslip: 'slip', ui: 'tap' };
 export const sounds = Object.keys(R);
 
 /* ---------- offline rendering ---------- */
@@ -112,8 +121,9 @@ export function initAudio() { // call it from a tap, a click or a key press; lat
   try { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); } catch { broken = true; return; }
   const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -10; lim.ratio.value = 8; lim.attack.value = 0.003; lim.release.value = 0.18; master = ctx.createGain(); master.gain.value = muted ? 0 : VOL; lim.connect(master).connect(ctx.destination);
   sfx = ctx.createGain(); sfx.connect(lim); musicBus = ctx.createGain(); musicBus.gain.value = 0; musicBus.connect(lim);
-  const loop = (kind, type, f, q) => { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise(ctx, kind); s.loop = true; if (s.buffer.loopFrom) { s.loopStart = s.buffer.loopFrom; s.loopEnd = s.buffer.duration; } b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(lim); s.start(0, rnd(0.3, 2)); return { s, b, g: g.gain }; };
-  beds = { rumble: loop('brown', 'lowpass', 150, 1), rail: loop('white', 'bandpass', 1900, 5), wind: loop('white', 'bandpass', 520, 0.6), city: loop('brown', 'bandpass', 380, 0.4) };
+  const loop = (kind, type, f, q) => { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise(ctx, kind); s.loop = true; if (s.buffer.loopFrom) { s.loopStart = s.buffer.loopFrom; s.loopEnd = s.buffer.duration; } b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(lim); s.start(0, rnd(0.3, 2)); return { s, b, n: g, g: g.gain }; };
+  beds = { rumble: loop('brown', 'lowpass', 150, 1), rail: loop('white', 'bandpass', 1900, 5), wind: loop('white', 'bandpass', 520, 0.6), city: loop('brown', 'bandpass', 380, 0.4), cable: loop('white', 'bandpass', 1500, 9), night: loop('white', 'bandpass', 4300, 28) };
+  { const o = ctx.createOscillator(), g = ctx.createGain(), m = ctx.createGain(); o.type = 'square'; o.frequency.value = 13; g.gain.value = 0.5; m.gain.value = 0.5; o.connect(g).connect(m.gain); beds.night.b.disconnect(); beds.night.b.connect(m).connect(beds.night.n); o.start(); } // crickets
   const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.31; lg.gain.value = 130; lfo.connect(lg).connect(beds.wind.b.frequency); lfo.start(); // gusts
   arm(); ctx.onstatechange = () => ctx.state === 'interrupted' && arm(); wake(); fill(); clearInterval(timer); timer = setInterval(tick, 30);
 }
@@ -131,7 +141,7 @@ function shot(name, vol, pan, at, rate, bus, sweep) {
   if (pan && ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.setValueAtTime(clamp(pan, -1, 1), at); if (sweep) end.pan.linearRampToValueAtTime(clamp(-pan, -1, 1), at + s.buffer.duration); g.connect(end); }
   end.connect(bus); s.start(at); s.onended = () => end.disconnect();
 }
-const SAME = new Set(['bell', 'coin', 'count', 'go', 'win', 'lose', 'checkpoint', 'trap', 'tap', 'horn', 'trainhorn']), PASS = new Set(['carpass', 'truckpass', 'horn', 'near']), last = {};
+const SAME = new Set(['bell', 'coin', 'count', 'go', 'win', 'lose', 'checkpoint', 'trap', 'tap', 'horn', 'tram', 'mission', 'unlock', 'swap']), PASS = new Set(['carpass', 'truckpass', 'horn', 'near']), last = {};
 let run_ = 0; // consecutive coins climb the scale
 export function play(name, vol = 1, pan = 0) {
   if (!ctx || muted || ctx.state !== 'running' || !(vol > 0.02)) return; if (name === 'land' && drive.surface === 'street') name = 'landstreet'; name = ALIAS[name] || name; if (!R[name]) return;
@@ -139,16 +149,22 @@ export function play(name, vol = 1, pan = 0) {
   shot(name, Math.min(vol, 1.5), pan, now, rate, sfx, PASS.has(name));
 }
 
+
+export const playCombo = (n) => { if (ctx && !muted && ctx.state === 'running') shot('combo', 0.9, 0, ctx.currentTime, Math.pow(2, [0, 0, 2, 4, 7, 9][clamp(n, 0, 5)] / 12), sfx); }; // higher at each step
+
 /* ---------- speed beds, rail joints, footsteps ---------- */
 // v in m/s; steps=false for a saboteur or a spectator. Call every frame, or whenever it changes; setSpeed(0) silences it all.
 export function setSpeed(v, surface = drive.surface, steps = true) { drive.v = Math.max(0, v || 0); drive.surface = surface; drive.steps = steps; }
+// night: 0 by day .. 1 at night (crickets, softer city). zip: true while hanging from the cable.
+export function setAmbience({ night = drive.night, zip = drive.zip } = {}) { if (zip !== drive.zip && drive.v) play(zip ? 'cablegrab' : 'cableoff'); drive.night = night; drive.zip = zip; }
 function tick() {
   if (ctx.state !== 'running') return; const now = ctx.currentTime, { v, surface } = drive, k = clamp(v / 22, 0, 1.3), roof = surface === 'roof', air = surface === 'air', to = (p, x, s = 0.12) => p.setTargetAtTime(x, now, s);
   to(beds.rumble.g, v ? (roof ? 0.32 : air ? 0.17 : 0.07) * (0.35 + 0.65 * k) : 0); to(beds.rumble.b.frequency, 90 + 110 * k); beds.rumble.s.playbackRate.setTargetAtTime(0.7 + 0.4 * k, now, 0.2);
-  to(beds.rail.g, v ? (roof ? 0.022 : 0.008) * k : 0); to(beds.wind.g, v ? (air ? 0.2 : roof ? 0.12 : 0.05) * k * k : 0); to(beds.wind.b.frequency, 380 + 420 * k + (air ? 200 : 0)); to(beds.city.g, v ? (roof ? 0.05 : 0.22) : 0, 0.3);
+  to(beds.rail.g, v ? (roof ? 0.022 : 0.008) * k : 0); to(beds.wind.g, v ? (air ? 0.2 : roof ? 0.12 : 0.05) * k * k : 0); to(beds.wind.b.frequency, 380 + 420 * k + (air ? 200 : 0)); to(beds.city.g, v ? (roof ? 0.05 : 0.22) * (1 - 0.5 * drive.night) : 0, 0.3);
+  to(beds.night.g, v ? 0.1 * drive.night : 0, 0.8); to(beds.cable.g, v && drive.zip ? 0.5 : 0, 0.05); to(beds.cable.b.frequency, 1100 + 900 * k);
   if (v < 1) { drive.joint = drive.foot = 0; return; }
   if (!drive.joint) drive.joint = now + 0.2; if (drive.joint < now - 0.5) drive.joint = now; while (drive.joint < now + 0.06) { if (surface !== 'street') shot('clack', (air ? 0.22 : 0.42) * rnd(0.8, 1), rnd(-0.25, 0.25), Math.max(now, drive.joint), rnd(0.94, 1.04), sfx); drive.joint += 18 / v; } // one joint every 18 m
-  if (!drive.steps || air) { drive.foot = now + 0.05; return; } if (!drive.foot || drive.foot < now - 0.3) drive.foot = now; while (drive.foot < now + 0.06) { drive.side *= -1; shot(roof ? 'roofstep' : 'streetstep', rnd(0.5, 0.68), drive.side * 0.12, Math.max(now, drive.foot), rnd(0.93, 1.07), sfx); drive.foot += 1 / clamp(2.2 + v * 0.11, 2.6, 5); }
+  if (!drive.steps || air || drive.zip) { drive.foot = now + 0.05; return; } if (!drive.foot || drive.foot < now - 0.3) drive.foot = now; while (drive.foot < now + 0.06) { drive.side *= -1; shot(roof ? 'roofstep' : 'streetstep', rnd(0.5, 0.68), drive.side * 0.12, Math.max(now, drive.foot), rnd(0.93, 1.07), sfx); drive.foot += 1 / clamp(2.2 + v * 0.11, 2.6, 5); }
 }
 
 /* ---------- music: 126 bpm, a train groove (long, short-short) that thickens with the danger ---------- */
