@@ -66,12 +66,3 @@ L'appli accueille plusieurs couples, chacun dans son **espace** privé (données
   Chacun supprime ses propres publications et peut **signaler** un abus. Limites anti-spam (8 publications par heure et par couple).
 - **Admin** : « Modération du fil commun » dans 🛡️ Administration (signalements, suppression de n'importe quelle publication).
 - Les espaces privés (mots, souvenirs, lettres, position…) ne sont jamais partagés.
-
-## Visa Alerte (`/visa/`)
-
-Petite appli indépendante de « Nous Deux », sur la même adresse : elle prévient dès qu'un rendez-vous de visa s'ouvre (France à Tunis et Sfax, Allemagne à Tunis).
-
-- `visa/` : l'appli à installer sur l'écran d'accueil ; `api/visa.js` : lecture de la source et envoi des notifications.
-- Source : l'état public de [Rendez-vous Visa](https://rendez-vous-visa.com/llms.txt). Usage personnel, 20 appareils maximum.
-- Vérification automatique : `.github/workflows/visa-alerte.yml`, toutes les 5 minutes au mieux (GitHub peut avoir du retard et suspend la tâche après 60 jours sans activité sur le dépôt). Pour une vérification chaque minute, faire ouvrir `https://croquis-express.vercel.app/api/visa?tick=1` par un planificateur comme cron-job.org.
-- Test : `node --test test/visa.test.js`.
